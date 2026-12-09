@@ -129,6 +129,23 @@ body{font-family:'Noto Sans KR','Malgun Gothic',sans-serif;background:var(--bg);
 .startgrid div{background:#fff;border-radius:8px;padding:8px 10px;text-align:center;font-size:12px;color:var(--text2);}
 .startgrid b{display:block;font-size:20px;color:var(--text);}
 .startbox .all{font-size:12px;color:var(--text2);margin-top:8px;}
+.endbanner{background:var(--navy);color:#fff;border-radius:var(--radius-lg);padding:18px 16px;text-align:center;margin-bottom:14px;}
+.endbanner .t{font-family:'Black Han Sans',sans-serif;font-size:26px;margin-bottom:4px;}
+.endbanner .s{font-size:13px;color:#cfe0f3;line-height:1.6;}
+.endbanner.mine{background:var(--green);}
+.endbanner.mine .s{color:#dff2e6;}
+.podium{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;align-items:end;}
+.pod{border-radius:var(--radius-lg);text-align:center;padding:12px 8px;background:var(--surface2);border:2px solid transparent;}
+.pod .md{font-size:30px;}
+.pod .tn{font-size:18px;font-weight:700;margin:2px 0;}
+.pod .cs{font-size:16px;font-weight:700;color:var(--navy);}
+.pod .sm{font-size:11px;color:var(--text3);margin-top:2px;}
+.pod.p1{background:#FEF3E2;padding-top:22px;}
+.pod.me{border-color:var(--navy);}
+.pod.empty{opacity:.4;}
+.myrow{margin-top:12px;display:flex;align-items:center;gap:10px;background:var(--navy-l);border:2px solid var(--navy);border-radius:var(--radius);padding:10px 14px;font-size:14px;}
+.myrow .rk{font-size:20px;font-weight:700;color:var(--navy);min-width:56px;}
+.myrow .cs{margin-left:auto;font-weight:700;font-size:16px;}
 .wk-cost{font-size:12px;color:var(--text2);margin-top:10px;}
 .wk-cost b{color:var(--text);}
 .bad{color:var(--red);font-weight:700;}
@@ -283,12 +300,17 @@ details.lg summary{cursor:pointer;font-size:13px;font-weight:500;color:var(--tex
 
   <!-- ══ 최종 ══ -->
   <div class="screen" id="s-final">
+    <div class="endbanner" id="f-banner"></div>
     <div class="card">
       <div class="final-top">
         <div class="k" id="f-team"></div>
         <div class="v" id="f-cost"></div>
         <div class="k">팀 순위 <b id="f-rank" style="color:var(--navy);font-size:17px;"></b> · 내 비용 <b id="f-my"></b></div>
       </div>
+    </div>
+    <div class="card">
+      <div class="card-title" id="f-lb-title">🏆 순위</div>
+      <div id="f-podium"></div>
     </div>
     <div class="card">
       <div class="card-title">📈 우리 팀의 주문 — 고객 수요와 비교해 보세요</div>
@@ -302,10 +324,6 @@ details.lg summary{cursor:pointer;font-size:13px;font-weight:500;color:var(--tex
     <div class="card">
       <div class="card-title">🎓 학습 정리</div>
       <div class="info" style="margin:0;" id="f-learn"></div>
-    </div>
-    <div class="card">
-      <div class="card-title">🏆 최종 팀 순위</div>
-      <div id="f-lb"></div>
     </div>
     <div class="card">
       <div class="card-title">📒 내 장부</div>
@@ -992,7 +1010,7 @@ function ledgerHtml(r, sim, titled) {
 /* ══ 최종 ══ */
 function renderFinal(seat, team, sim, teams) {
   const fk = 'final|' + cfg.W + '|' + sim.done + '|' + sim.chain.join('');
-  if (lastKey === fk) { $('f-lb').innerHTML = lbHtml(rankTeams(cfg, teams), seat.t, true); fRank(seat, teams); return; }
+  if (lastKey === fk) { renderPodium(seat, teams, sim); fRank(seat, teams); return; }
   lastKey = fk;
   const myCost = seat.roles.reduce((a, r) => a + stageOf(sim, r).cum, 0);
   $('f-team').textContent = `${seat.t}조 · ${sim.done}주 총비용` + (sim.done < cfg.W ? ` (게임은 ${cfg.W}주차에 끝났고, 우리 팀은 ${sim.done}주까지 진행)` : '');
@@ -1015,7 +1033,29 @@ function renderFinal(seat, team, sim, teams) {
     <b>② 누가 잘못해서가 아니라 구조 때문입니다.</b> 주문과 배송에 시간이 걸리고, 각자 나에게 주문한 상대의 주문만 보고 판단합니다. 물건이 모자라면 더 많이 주문하고, 이미 주문해 두고 아직 받지 못한 물량은 잊기 쉽습니다. 그 결과 나중에 물건이 한꺼번에 몰려 재고가 쌓입니다.<br><br>
     <b>③ 줄이는 방법이 있습니다.</b> 고객 수요(POS) 정보를 공급망 전체가 함께 보고, 리드타임을 줄이고, 주문할 때 오고 있는 물량까지 계산하면 출렁임이 줄어듭니다. 실제 기업들이 정보 공유와 공급자 재고 관리(VMI)를 도입한 이유입니다.`;
   $('f-ledger').innerHTML = seat.roles.map(r => ledgerHtml(r, sim, seat.roles.length > 1)).join('');
-  $('f-lb').innerHTML = lbHtml(rankTeams(cfg, teams), seat.t, true);
+  renderPodium(seat, teams, sim);
+}
+/* 종료 화면 순위: 1~3위 시상대 + 우리 팀. 다른 팀 결과가 들어오면 실시간으로 바뀜 */
+function renderPodium(seat, teams, sim) {
+  const rk = rankTeams(cfg, teams), list = rk.played, me = list.find(x => x.t === seat.t);
+  const allDone = cfg.ended || list.every(x => x.sim.finished);
+  $('f-banner').className = 'endbanner' + (cfg.ended ? '' : ' mine');
+  $('f-banner').innerHTML = cfg.ended
+    ? `<div class="t">🏁 게임이 끝났습니다</div><div class="s">교수님이 ${cfg.W}주차에서 게임을 마쳤습니다. 1~${cfg.W}주 결과로 순위를 정했습니다.${sim.done < cfg.W ? `<br>우리 팀은 ${sim.done}주까지 진행해 그 주까지만 계산했습니다.` : ''}</div>`
+    : `<div class="t">✅ 우리 팀은 모든 주를 마쳤습니다</div><div class="s">${allDone ? '모든 팀이 끝났습니다. 아래가 최종 순위입니다.' : '아직 진행 중인 팀이 있어 순위가 바뀔 수 있습니다.'}</div>`;
+  $('f-lb-title').innerHTML = `🏆 ${allDone ? '최종 순위' : '실시간 순위'} <span style="font-weight:400;font-size:11px;color:var(--text3);">팀 비용이 낮을수록 위${list.some(x => x.done !== (list[0] && list[0].done)) ? ' · 진행 주차가 다르면 주당 평균 비용으로 비교' : ''}</span>`;
+  const medal = ['🥇', '🥈', '🥉'];
+  const pod = i => {
+    const x = list[i];
+    if (!x) return `<div class="pod empty"><div class="md">${medal[i]}</div><div class="tn">-</div></div>`;
+    return `<div class="pod${i === 0 ? ' p1' : ''}${x.t === seat.t ? ' me' : ''}"><div class="md">${medal[i]}</div>
+      <div class="tn">${x.t === seat.t ? '⭐ ' : ''}${x.t}조</div><div class="cs">${man(x.cost)}</div>
+      <div class="sm">${x.done}주 · 주당 ${man(x.avg)}</div></div>`;
+  };
+  // 시상대 순서: 2위 · 1위 · 3위
+  let h = `<div class="podium">${pod(1)}${pod(0)}${pod(2)}</div>`;
+  if (me) h += `<div class="myrow"><span class="rk">${me.rank}위</span><span>⭐ 우리 팀 ${seat.t}조 <span style="font-size:12px;color:var(--text2);">(${list.length}팀 중 · ${me.done}주)</span></span><span class="cs">${man(me.cost)}</span></div>`;
+  $('f-podium').innerHTML = h;
 }
 function fRank(seat, teams) {
   const rk = rankTeams(cfg, teams), me = rk.played.find(x => x.t === seat.t);
