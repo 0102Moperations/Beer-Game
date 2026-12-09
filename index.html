@@ -483,7 +483,7 @@ function netInvChart(cfg, sim, opt = {}) {
 function lineChart(series, W, opt = {}) {
   const w = opt.w || 640, h = opt.h || 260, pl = 36, pr = 12, pt = 14, pb = 44;
   const vals = series.flatMap(s => s.data.filter(v => v != null));
-  let lo = Math.min(0, ...vals), hi = Math.max(10, ...vals);
+  let lo = Math.min(0, ...vals), hi = Math.max(10, opt.hi ?? 0, ...vals);   // opt.hi: 두 그래프의 세로축을 맞출 때
   const step = hi - lo > 80 ? 20 : hi - lo > 40 ? 10 : 5;
   lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
   const X = i => pl + (w - pl - pr) * (i) / Math.max(1, W - 1);

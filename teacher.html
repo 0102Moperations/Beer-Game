@@ -90,6 +90,12 @@ tr:hover td{background:#FAF9F6;}
 .p-row .wk{font-size:15px;color:#9fb6d3;width:90px;text-align:center;}
 .p-row .cs{width:180px;text-align:right;font-weight:700;}
 .p-row .av{width:150px;text-align:right;font-size:15px;color:#9fb6d3;}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:22px;}
+.cmp-card{background:#fff;color:#1E1E22;border-radius:14px;padding:14px 16px;}
+.cmp-card .lb{font-size:14px;font-weight:700;margin-bottom:2px;}
+.cmp-card .bx{font-size:26px;font-weight:700;margin-bottom:2px;}
+.cmp-card .ds{font-size:13px;color:#6A6A72;margin-bottom:8px;}
+.cmp-card.bad .lb{color:#D6474A;}.cmp-card.good .lb{color:#2A9D5C;}
 .p-close{position:fixed;top:16px;right:20px;background:rgba(255,255,255,.15);}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px;}
 .chip{background:var(--navy-l);color:var(--navy);border-radius:20px;padding:4px 6px 4px 11px;font-size:12px;display:flex;align-items:center;gap:4px;}
@@ -226,8 +232,9 @@ details summary{cursor:pointer;font-size:14px;font-weight:700;}
 
 <div id="present" class="hidden">
   <button class="p-close" onclick="closePresent()">닫기 ✕</button>
-  <h1>🍺 Beer Game 실시간 순위</h1>
+  <h1 id="p-title">🍺 Beer Game 실시간 순위</h1>
   <div class="sub" id="p-sub"></div>
+  <div id="p-compare"></div>
   <div id="p-list"></div>
 </div>
 
@@ -381,7 +388,7 @@ function netInvChart(cfg, sim, opt = {}) {
 function lineChart(series, W, opt = {}) {
   const w = opt.w || 640, h = opt.h || 260, pl = 36, pr = 12, pt = 14, pb = 44;
   const vals = series.flatMap(s => s.data.filter(v => v != null));
-  let lo = Math.min(0, ...vals), hi = Math.max(10, ...vals);
+  let lo = Math.min(0, ...vals), hi = Math.max(10, opt.hi ?? 0, ...vals);   // opt.hi: 두 그래프의 세로축을 맞출 때
   const step = hi - lo > 80 ? 20 : hi - lo > 40 ? 10 : 5;
   lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
   const X = i => pl + (w - pl - pr) * (i) / Math.max(1, W - 1);
@@ -698,6 +705,28 @@ function renderPresent(rk) {
   $('p-list').innerHTML = rk.played.map(x => `<div class="p-row"><div class="rk">${x.rank === 1 ? '🥇' : x.rank === 2 ? '🥈' : x.rank === 3 ? '🥉' : x.rank}</div>
     <div class="tm">${x.t}조</div><div class="wk">${x.sim.finished ? '완료' : x.done + '주'}</div><div class="cs">${man(x.cost)}</div><div class="av">주당 ${man(x.avg)}</div></div>`).join('')
     || '<div style="color:#9fb6d3;font-size:18px;padding:30px;">아직 1주차를 마친 팀이 없습니다</div>';
+  $('p-compare').innerHTML = cfg.ended ? compareHtml(rk) : '';
+  $('p-title').textContent = cfg.ended ? '🍺 Beer Game 결과' : '🍺 Beer Game 실시간 순위';
+}
+/* 종료 후 발표 화면: 채찍 효과가 가장 컸던 팀 vs 가장 작았던 팀 (공장 주문 표준편차 ÷ 고객 수요 표준편차) */
+function compareHtml(rk) {
+  const human = x => chainOf(G.teams[x.t]).some(r => { const s = G.teams[x.t].seats[r]; return s && !s.bot; });
+  const ok = rk.played.filter(x => x.done >= 4 && human(x));
+  if (ok.length < 2) return '';
+  const amp = x => {
+    const d = stdev(cfg.demand.slice(0, x.done)) || 1;
+    return stdev(stageOf(x.sim, 'F').rows.slice(0, x.done).map(y => y.order)) / d;
+  };
+  ok.forEach(x => x.amp = amp(x));
+  const sorted = [...ok].sort((a, b) => b.amp - a.amp);
+  const worst = sorted[0], best = sorted[sorted.length - 1];
+  const maxOf = x => Math.max(...x.sim.stages.flatMap(S => S.rows.slice(0, x.done).map(y => y.order)));
+  const hi = Math.max(maxOf(worst), maxOf(best));                    // 두 그래프 세로축을 같게
+  const card = (x, cls, label, desc) => `<div class="cmp-card ${cls}"><div class="lb">${label}</div>
+    <div class="bx">${x.t}조 · 공장 주문이 고객 수요의 ${x.amp.toFixed(1)}배로 출렁임</div>
+    <div class="ds">${desc} · 총비용 ${man(x.cost)} (${x.rank}위)</div>${orderChart(cfg, x.sim, { h: 280, hi })}</div>`;
+  return `<div class="cmp">${card(worst, 'bad', '🌊 가장 크게 출렁인 팀', '채찍 효과가 가장 컸습니다')}${card(best, 'good', '🛡️ 가장 잘 막아 낸 팀', '채찍 효과가 가장 작았습니다')}</div>
+    <div style="color:#9fb6d3;font-size:13px;margin:-12px 0 18px;">두 그래프의 세로축 눈금은 같습니다. 점선이 고객 수요, 색 선이 각 역할의 주문입니다.</div>`;
 }
 
 /* ══ 수강 명단 (김밥왕 게임과 같은 roster/{수업코드}) ══ */
