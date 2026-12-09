@@ -362,6 +362,11 @@ const ROLE = {
 /* 조 이름: 교수자가 정한 이름(beergame/{수업코드}/names/{조 번호}), 없으면 'N조' */
 let TEAM_NAMES = {};
 const TN = t => (TEAM_NAMES && TEAM_NAMES[t]) ? String(TEAM_NAMES[t]) : `${t}조`;
+/* 학생에게 보이는 조: 이름을 정한 조만. 이름이 하나도 없으면 1~cfg.teams */
+function visibleTeams(cfg) {
+  const named = Object.keys(TEAM_NAMES || {}).filter(k => TEAM_NAMES[k]).map(Number).filter(n => n > 0).sort((a, b) => a - b);
+  return named.length ? named : Array.from({ length: cfg.teams }, (_, i) => i + 1);
+}
 const chainOf = team => (team && team.seats && team.seats.M) ? ['R', 'M', 'F'] : ROLES;
 const stageOf = (sim, r) => sim.stages.find(S => S.role === r);
 const DEMAND_COLOR = '#1B5FA8';
@@ -455,7 +460,7 @@ function botOrder(cfg, row, role) {
 /* 팀 순위: 끝난 주의 주당 평균 비용이 낮은 순 (진행 주차가 달라도 공정하게). 모두 끝나면 총비용 순과 같음 */
 function rankTeams(cfg, teams) {
   const list = [];
-  for (let t = 1; t <= cfg.teams; t++) {
+  for (const t of Object.keys(teams || {}).map(Number).filter(n => n > 0).sort((a, b) => a - b)) {
     const team = teams && teams[t];
     const seats = (team && team.seats) || {};
     if (!Object.keys(seats).length) continue;
@@ -661,8 +666,7 @@ function render() {
 /* 교수자가 조를 배정했으면 자기 조만 보여 줌 (assign: { 이름: 조 번호 }) */
 function assignedTeam() {
   const A = G && G.assign;
-  if (!A || typeof A !== 'object' || !Object.keys(A).length) return undefined;   // 배정 안 함 → 학생이 직접 고름
-  return A[user.name] ? +A[user.name] : null;                                       // null → 이 학생만 배정 안 됨
+  return A && A[user.name] ? +A[user.name] : undefined;   // 교수자가 옮긴 학생만 해당 조로 고정, 나머지는 직접 고름
 }
 function renderJoin(teams) {
   const at = assignedTeam();
@@ -674,18 +678,17 @@ function renderJoin(teams) {
       $('role-card').style.display = 'none'; return;
     }
     const mates = Object.entries(G.assign).filter(([n, t]) => +t === at).map(([n]) => n).sort((a, b) => a.localeCompare(b, 'ko'));
-    $('team-card-title').textContent = '① 우리 조 (교수님이 배정)';
+    $('team-card-title').textContent = '① 우리 조 (교수님이 정함)';
     $('my-assign').innerHTML = `<div style="font-size:22px;font-weight:700;color:var(--navy);margin-bottom:6px;">${esc(TN(at))}</div>
-      <div style="font-size:13px;color:var(--text2);">팀원: ${mates.map(n => n === user.name ? `<b>${esc(n)}(나)</b>` : esc(n)).join(', ')} · ${mates.length}명</div>
-      ${mates.length === 3 ? '<div class="info" style="margin:10px 0 0;">우리 조는 3명입니다. 한 사람이 맨 오른쪽 <b>Distributor + Wholesaler</b> 역할을 맡으세요.</div>' : ''}`;
+      <div style="font-size:13px;color:var(--text2);">교수님이 이 조로 옮겼습니다. 아래에서 비어 있는 역할을 고르세요.</div>`;
     selTeam = at;
   } else {
     $('team-grid').style.display = '';
     $('team-card-title').textContent = '① 우리 조를 고르세요';
     $('my-assign').innerHTML = '';
   }
-  $('team-grid').innerHTML = Array.from({ length: cfg.teams }, (_, i) => {
-    const t = i + 1, seats = (teams[t] && teams[t].seats) || {};
+  $('team-grid').innerHTML = visibleTeams(cfg).map(t => {
+    const seats = (teams[t] && teams[t].seats) || {};
     const dots = ROLES.map(r => { const q = seats[r] ? r : (seats.M && (r === 'D' || r === 'W')) ? 'M' : null;
       return `<span class="dot${q ? ' on' : ''}" style="${q ? 'background:' + ROLE[q].color : ''}" title="${ROLE[r].en}"></span>`; }).join('');
     return `<button class="tbtn${selTeam === t ? ' sel' : ''}" onclick="pickTeam(${t})"><div class="tn">${esc(TN(t))}</div><div class="dots">${dots}</div></button>`;
@@ -695,7 +698,7 @@ function renderJoin(teams) {
   $('role-team').textContent = TN(selTeam);
   const seats = (teams[selTeam] && teams[selTeam].seats) || {};
   /* 배정된 조의 인원 (배정 안 했으면 0) */
-  const size = at ? Object.values(G.assign).filter(t => +t === at).length : 0;
+  const size = 0;
   /* 3인 팀(M)과 4인 팀(D·W)은 함께 쓸 수 없음 */
   const why = r => seats[r] ? esc(seats[r].nick || seats[r].name)
     : r === 'M' && (seats.D || seats.W) ? '4인 팀으로 구성됨'
