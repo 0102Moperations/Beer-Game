@@ -123,6 +123,12 @@ body{font-family:'Noto Sans KR','Malgun Gothic',sans-serif;background:var(--bg);
 .mmsg{font-size:12px;margin-top:6px;min-height:0;}
 .mmsg.err{color:var(--red);}
 .mmsg.hint{color:#7a5410;}
+.startbox{margin-top:14px;background:#FFF7E6;border:1px solid rgba(201,138,22,.35);border-radius:var(--radius);padding:12px 14px;}
+.startbox .h{font-size:13px;font-weight:700;color:#7a5410;margin-bottom:8px;}
+.startgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
+.startgrid div{background:#fff;border-radius:8px;padding:8px 10px;text-align:center;font-size:12px;color:var(--text2);}
+.startgrid b{display:block;font-size:20px;color:var(--text);}
+.startbox .all{font-size:12px;color:var(--text2);margin-top:8px;}
 .wk-cost{font-size:12px;color:var(--text2);margin-top:10px;}
 .wk-cost b{color:var(--text);}
 .bad{color:var(--red);font-weight:700;}
@@ -238,6 +244,7 @@ details.lg summary{cursor:pointer;font-size:13px;font-weight:500;color:var(--tex
     <div class="card">
       <div class="card-title">👥 <span id="lobby-team"></span></div>
       <div class="chain" id="lobby-chain"></div>
+      <div id="lobby-start" class="startbox"></div>
       <div class="msg" id="lobby-msg" style="font-size:13px;text-align:center;margin-top:12px;"></div>
       <div style="text-align:center;margin-top:6px;"><button class="btn-s" id="leave-btn" onclick="leaveSeat()">팀·역할 다시 고르기</button></div>
     </div>
@@ -369,7 +376,8 @@ function normCfg0(c) {
     initInv: { R: +(ii.R ?? 8), D: +(ii.D ?? 8), W: +(ii.W ?? 8), M: +(ii.D ?? 8), F: +(ii.F ?? 12) },   // 3인 팀 M은 Distributor 시작 재고
     pipeline: +(c.pipeline ?? 4), orderDelay: Math.max(1, +(c.orderDelay ?? 1)), shipDelay: Math.max(1, +(c.shipDelay ?? 1)),
     hold: +(c.hold ?? 5), back: +(c.back ?? 10), released: +(c.released ?? 0), teams: +(c.teams ?? 18),
-    mode: c.mode === 'auto' ? 'auto' : 'manual'   // 기본은 직접 계산(manual). auto: ①~③ 자동 계산
+    mode: c.mode === 'auto' ? 'auto' : 'manual',  // 기본은 직접 계산(manual). auto: ①~③ 자동 계산
+    costCalc: c.costCalc === true                  // 자동 계산 방식에서 학생이 이번 주 비용을 직접 계산할지 (직접 계산 방식은 항상 계산)
   };
 }
 
@@ -680,17 +688,22 @@ function chainHtml(team, myRoles, week) {
 }
 function rulesHtml() {
   return `
-    <div class="ri">📦 <span>매주 <b>① 물건 받기(입고) → ② 주문 확인 → ③ 물건 보내기 → ④ 주문하기</b> 순서로 진행합니다. ${cfg.mode === 'manual' ? '①~③은 <b>직접 계산해 입력</b>하고, ④에서 내 공급자에게 주문할 양을 정합니다. 계산이 틀리면 고친 뒤에야 다음 단계로 넘어갈 수 있습니다.' : '①~③은 자동으로 계산되고, 여러분은 <b>④ 주문할 양</b>만 정합니다.'}</span></div>
+    <div class="ri">📦 <span>매주 <b>① 물건 받기(입고) → ② 주문 확인 → ③ 물건 보내기 → ④ 주문하기</b> 순서로 진행합니다. ${cfg.mode === 'manual' ? '①~③과 이번 주 비용은 <b>직접 계산해 입력</b>하고, ④에서 내 공급자에게 주문할 양을 정합니다. 계산이 틀리면 고친 뒤에야 다음 단계로 넘어갈 수 있습니다.' : (cfg.costCalc ? '①~③은 자동으로 계산됩니다. 여러분은 <b>이번 주 비용을 직접 계산</b>하고, ④ 주문할 양을 정합니다.' : '①~③은 자동으로 계산되고, 여러분은 <b>④ 주문할 양</b>만 정합니다.')}</span></div>
     <div class="ri">⏱️ <span>매주 한 번 주문합니다. 내 주문은 <b>${cfg.orderDelay}주 뒤</b> 내 공급자(나에게 물건을 보내 주는 역할)에게 도착하고, 공급자가 보낸 물건은 다시 <b>${cfg.shipDelay}주 뒤</b>에 입고됩니다. 그래서 주문한 물건은 보통 <b>${cfg.orderDelay + cfg.shipDelay}주 뒤</b>에 받습니다. 공장의 생산도 ${cfg.orderDelay + cfg.shipDelay}주 걸립니다.</span></div>
     <div class="ri">🔗 <span>물건은 <b>Factory → Wholesaler → Distributor → Retailer → 고객</b> 방향으로, 주문은 그 반대 방향으로 갑니다. 3인 팀은 Wholesaler와 Distributor를 한 사람이 맡습니다. 화면에는 내 공급자와 내 고객의 이름이 직접 표시됩니다.</span></div>
     <div class="ri">📑 <span>받은 주문은 가진 재고만큼 보냅니다. 재고가 모자라 못 보낸 주문은 <b>다음 주로 넘어가</b> 다음 주에 함께 보내야 합니다.</span></div>
     <div class="ri">💰 <span>남은 재고는 1개당 주 <b>${cfg.hold}만원</b>, 못 보낸 주문은 1개당 주 <b>${cfg.back}만원</b>의 비용이 듭니다. 팀 전체 비용이 낮을수록 순위가 높습니다.</span></div>
     <div class="ri">🤐 <span>팀원끼리 수요나 재고를 이야기할 수 없습니다. 오가는 정보는 <b>주문량</b>뿐입니다. 고객 수요는 Retailer만 봅니다.</span></div>
-    <div class="ri">🏁 <span>시작 재고는 Retailer·Distributor·Wholesaler ${cfg.initInv.R}·${cfg.initInv.D}·${cfg.initInv.W}개, Factory ${cfg.initInv.F}개입니다. 게임이 몇 주차에 끝날지는 교수자가 정합니다.</span></div>`;
+    <div class="ri">🏁 <span>시작 재고는 역할마다 다릅니다: Retailer ${cfg.initInv.R}개, Distributor ${cfg.initInv.D}개, Wholesaler ${cfg.initInv.W}개, Factory ${cfg.initInv.F}개 (3인 팀의 Distributor + Wholesaler는 ${cfg.initInv.M}개). 1주차에는 모든 역할에 물건 ${cfg.pipeline}개가 입고되고, Retailer를 뺀 역할은 첫 주문으로 ${cfg.pipeline}개를 받습니다. 게임이 몇 주차에 끝날지는 교수자가 정합니다.</span></div>`;
 }
 function renderLobby(seat, team, full, sim) {
   $('lobby-team').textContent = `${seat.t}조 · 내 역할: ${seat.roles.map(roleLabel).join(' + ')}`;
   $('lobby-chain').innerHTML = chainHtml(team, seat.roles, null);
+  const r0 = seat.roles[0];
+  $('lobby-start').innerHTML = `<div class="h">🏁 내 시작 조건 — ${ROLE[r0].icon} ${ROLE[r0].en}</div>
+    <div class="startgrid"><div>시작 재고<b>${cfg.initInv[r0]}개</b></div><div>1주차 입고 예정<b>${cfg.pipeline}개</b></div>
+    <div>${r0 === 'R' ? '첫 고객 주문' : '첫 주문'}<b>${r0 === 'R' ? '1주차에 공개' : cfg.pipeline + '개'}</b></div></div>
+    <div class="all">다른 역할의 시작 재고는 아래 <b>게임 규칙</b>에 있습니다.</div>`;
   $('lobby-msg').innerHTML = !full
     ? '<span class="spin">⏳</span> 팀원이 모두 들어오기를 기다리는 중입니다. 3명인 팀은 한 사람이 Distributor + Wholesaler(맨 오른쪽 역할)를 맡아 주세요.'
     : '<span class="spin">⏳</span> 팀이 모두 모였습니다. 교수자가 1주차를 시작하면 바로 진행됩니다.';
@@ -725,7 +738,7 @@ function renderPlay(seat, team, sim, teams) {
   $('play-chain').innerHTML = chainHtml(team, seat.roles, sim.open ? cur : null);
 
   const submitted = seat.roles.map(r => getOrder(team, r, cur) != null);
-  const key = [seat.t, seat.roles.join(''), cur, sim.open, submitted.join(), cfg.mode].join('|');
+  const key = [seat.t, seat.roles.join(''), cur, sim.open, submitted.join(), cfg.mode, cfg.costCalc].join('|');
   if (key !== lastKey) {
     lastKey = key;
     $('decide').innerHTML = decideHtml(seat, team, sim, submitted);
@@ -769,6 +782,7 @@ function decideHtml(seat, team, sim, submitted) {
     const prevInv = prev ? prev.invA : cfg.initInv[r], prevBack = prev ? prev.back : 0;
     const isR = r === 'R', isF = r === 'F', P = partners(sim, r);
     const v = draft[r] ?? '';
+    const costOk = !cfg.costCalc || mState(r, cur).ok[3];
     return `<div class="dec">
       <div class="dec-h"><span style="font-size:22px">${ROLE[r].icon}</span>${ROLE[r].en} <span style="font-weight:400;color:var(--text2);font-size:13px;">${ROLE[r].ko}</span>
         <span class="tag" style="background:${ROLE[r].color};margin-left:auto;">${cur}주차</span></div>
@@ -784,13 +798,13 @@ function decideHtml(seat, team, sim, submitted) {
           <div class="sub">남은 재고 <b>${row.invA}개</b><br>${row.back ? `<span class="bad">못 보낸 주문 ${row.back}개</span>` : '못 보낸 주문 0개'}</div></div>
         <div class="step order"><div class="no">④ ${isF ? '생산하기' : `주문하기 (${P.up}에게)`}</div>
           <div class="ord-row">
-            <button onclick="bump('${r}',-1)">−</button>
-            <input type="number" inputmode="numeric" min="0" max="999" id="ord-${r}" value="${v}" placeholder="?" oninput="draft['${r}']=this.value" onkeydown="if(event.key==='Enter')submitOrder()">
-            <button onclick="bump('${r}',1)">+</button>
+            <button onclick="bump('${r}',-1)" ${costOk ? '' : 'disabled'}>−</button>
+            <input type="number" inputmode="numeric" min="0" max="999" id="ord-${r}" value="${v}" placeholder="?" ${costOk ? '' : 'disabled'} oninput="draft['${r}']=this.value" onkeydown="if(event.key==='Enter')submitOrder()">
+            <button onclick="bump('${r}',1)" ${costOk ? '' : 'disabled'}>+</button>
           </div>
-          <div class="sub">${isF ? `${cfg.orderDelay + cfg.shipDelay}주 뒤에 완성돼요` : `보통 ${cfg.orderDelay + cfg.shipDelay}주 뒤에 들어와요`}</div></div>
+          <div class="sub">${costOk ? (isF ? `${cfg.orderDelay + cfg.shipDelay}주 뒤에 완성돼요` : `보통 ${cfg.orderDelay + cfg.shipDelay}주 뒤에 들어와요`) : '🔒 이번 주 비용을 맞게 계산하면 열립니다'}</div></div>
       </div>
-      <div class="wk-cost">이번 주 비용: 남은 재고 ${row.invA}개 × ${cfg.hold} + 못 보낸 주문 ${row.back}개 × ${cfg.back} = <b>${man(row.cost)}</b></div>
+      ${cfg.costCalc ? costBoxHtml(r, cur, row) : `<div class="wk-cost">이번 주 비용: (남은 재고 ${row.invA}개 × ${cfg.hold}) + (못 보낸 주문 ${row.back}개 × ${cfg.back}) = <b>${man(row.cost)}</b></div>`}
     </div>`;
   }).join('');
   return panels + `<button class="btn-p" id="sub-btn" onclick="submitOrder()" style="margin-bottom:14px;">${cur}주차 ${seat.roles[0] === 'F' ? '생산' : '주문'} 확정</button>`;
@@ -799,9 +813,9 @@ function decideHtml(seat, team, sim, submitted) {
    ① 지금 가진 재고  ② 보내야 할 양  ③ 보낸 물건 · 못 보낸 주문 · 남은 재고  ④ 주문할 양
    단계마다 [확인]을 눌러 맞아야 다음 단계가 열림. 정답은 보여 주지 않고, 두 번 틀리면 계산식을 알려 줌 */
 let MS = {};                       // { 'R|5': { v:{c2,c4,c5,c6,c7}, ok:[f,f,f], tries:[0,0,0], msg:['','',''] } }
-const MFIELDS = [['c2'], ['c4'], ['c5', 'c6', 'c7']];
-const MLABEL = { c2: '지금 가진 재고', c4: '보내야 할 양', c5: '보낸 물건', c6: '못 보낸 주문', c7: '남은 재고' };
-function mState(r, w) { const k = r + '|' + w; return MS[k] || (MS[k] = { v: {}, ok: [false, false, false], tries: [0, 0, 0], msg: ['', '', ''] }); }
+const MFIELDS = [['c2'], ['c4'], ['c5', 'c6', 'c7'], ['cost']];
+const MLABEL = { cost: '이번 주 비용', c2: '지금 가진 재고', c4: '보내야 할 양', c5: '보낸 물건', c6: '못 보낸 주문', c7: '남은 재고' };
+function mState(r, w) { const k = r + '|' + w; return MS[k] || (MS[k] = { v: {}, ok: [false, false, false, false], tries: [0, 0, 0, 0], msg: ['', '', '', ''] }); }
 function mCtx() {
   const seat = mySeat(G.teams), team = G.teams[seat.t], sim = simTeam(cfg, team);
   return { seat, sim };
@@ -817,7 +831,7 @@ function manualHtml(seat, sim) {
       const done = M.ok[st];
       const cls = done ? 'good' : (M.msg[st] && M.msg[st].startsWith('❌') && M.bad && M.bad.includes(f)) ? 'bad' : '';
       return `<label class="mf">${MLABEL[f]} <input type="number" inputmode="numeric" id="m-${r}-${f}" class="${cls}" value="${M.v[f] ?? ''}" ${done || !mOpen(M, st) ? 'disabled' : ''}
-        oninput="mState('${r}',${cur}).v['${f}']=this.value" onkeydown="if(event.key==='Enter')mCheck('${r}',${st})"> 개</label>`;
+        oninput="mState('${r}',${cur}).v['${f}']=this.value" onkeydown="if(event.key==='Enter')mCheck('${r}',${st})"> ${f === 'cost' ? '만원' : '개'}</label>`;
     };
     const box = (st, title, given, fields) => {
       const open = mOpen(M, st), done = M.ok[st];
@@ -838,9 +852,10 @@ function manualHtml(seat, sim) {
         `이번 주 ${isR ? '고객' : P.down + '의'} 주문: <b>${row.dem}개</b> &nbsp;·&nbsp; 지난주 못 보낸 주문: <b>${prevBack}개</b>`, ['c4'])}
       ${box(2, `③ 물건 보내기 (${P.down}에게)`,
         `가진 재고만큼 보냅니다. 못 보낸 만큼은 다음 주로 넘어갑니다.`, ['c5', 'c6', 'c7'])}
+      ${box(3, `💰 이번 주 비용 계산`,
+        `남은 재고는 1개당 <b>${cfg.hold}만원</b>, 못 보낸 주문은 1개당 <b>${cfg.back}만원</b>입니다. ③에서 계산한 숫자로 이번 주 비용을 구하세요.`, ['cost'])}
       <div class="mstep${s4open ? '' : ' lock'}" ${s4open ? '' : 'onclick="mLocked()"'}>
-        <div class="mh">④ ${isF ? '생산하기' : `주문하기 (${P.up}에게)`}${s4open ? '' : '<span class="st">🔒 ①~③을 맞게 계산하면 열립니다</span>'}</div>
-        ${s4open ? `<div class="given">이번 주 비용: 남은 재고 ${row.invA}개 × ${cfg.hold} + 못 보낸 주문 ${row.back}개 × ${cfg.back} = <b>${man(row.cost)}</b></div>` : ''}
+        <div class="mh">④ ${isF ? '생산하기' : `주문하기 (${P.up}에게)`}${s4open ? '' : '<span class="st">🔒 ①~③과 비용을 맞게 계산하면 열립니다</span>'}</div>
         <div class="ord-row" style="max-width:220px;">
           <button onclick="bump('${r}',-1)" ${s4open ? '' : 'disabled'}>−</button>
           <input type="number" inputmode="numeric" min="0" max="999" id="ord-${r}" value="${o}" placeholder="?" ${s4open ? '' : 'disabled'} oninput="draft['${r}']=this.value" onkeydown="if(event.key==='Enter')submitOrder()">
@@ -852,12 +867,24 @@ function manualHtml(seat, sim) {
   }).join('');
   return panels + `<button class="btn-p" id="sub-btn" onclick="submitOrder()" style="margin-bottom:14px;">${cur}주차 ${seat.roles[0] === 'F' ? '생산' : '주문'} 확정</button>`;
 }
+/* 자동 계산 방식 + 강사가 '비용 직접 계산'을 켰을 때의 비용 칸 */
+function costBoxHtml(r, cur, row) {
+  const M = mState(r, cur), done = M.ok[3];
+  const bad = !done && M.msg[3] && M.msg[3].startsWith('❌');
+  return `<div class="mstep${done ? ' ok' : ''}" style="margin-top:10px;">
+    <div class="mh">💰 이번 주 비용 계산${done ? '<span class="st" style="color:var(--green)">✓ 맞았습니다</span>' : ''}</div>
+    <div class="given">남은 재고는 1개당 <b>${cfg.hold}만원</b>, 못 보낸 주문은 1개당 <b>${cfg.back}만원</b>입니다. ③의 숫자로 이번 주 비용을 구하세요. 맞아야 ④가 열립니다.</div>
+    <div class="mrow"><label class="mf">이번 주 비용 <input type="number" inputmode="numeric" id="m-${r}-cost" class="${done ? 'good' : bad ? 'bad' : ''}" value="${M.v.cost ?? ''}" ${done ? 'disabled' : ''}
+      oninput="mState('${r}',${cur}).v.cost=this.value" onkeydown="if(event.key==='Enter')mCheck('${r}',3)"> 만원</label>
+      ${done ? '' : `<button class="mchk" onclick="mCheck('${r}',3)">확인</button>`}</div>
+    ${M.msg[3] ? `<div class="mmsg ${bad ? 'err' : 'hint'}">${M.msg[3]}</div>` : ''}</div>`;
+}
 const mOpen = (M, st) => st === 0 || M.ok.slice(0, st).every(Boolean);
 function mLocked() { toast('⚠️ 앞 단계의 계산 오류를 먼저 고치고 진행하세요'); }
 function mCheck(r, st) {
   const { seat, sim } = mCtx(); if (!sim.open) return;
   const cur = sim.cur, M = mState(r, cur), row = stageOf(sim, r).rows[cur - 1];
-  const ans = { c2: row.invB, c4: row.tot, c5: row.ship, c6: row.back, c7: row.invA };
+  const ans = { c2: row.invB, c4: row.tot, c5: row.ship, c6: row.back, c7: row.invA, cost: row.cost };
   const fs = MFIELDS[st];
   fs.forEach(f => { const el = $(`m-${r}-${f}`); if (el) M.v[f] = el.value; });
   if (fs.some(f => M.v[f] === '' || M.v[f] == null)) { M.msg[st] = '❌ 빈칸을 모두 채워 주세요.'; M.bad = fs.filter(f => M.v[f] === '' || M.v[f] == null); return mRedraw(seat, sim); }
@@ -869,10 +896,11 @@ function mCheck(r, st) {
     c4: '보내야 할 양 = 이번 주 주문 + 지난주 못 보낸 주문',
     c5: '보낸 물건 = 지금 가진 재고와 보내야 할 양 중 작은 값',
     c6: '못 보낸 주문 = 보내야 할 양 − 보낸 물건',
-    c7: '남은 재고 = 지금 가진 재고 − 보낸 물건'
+    c7: '남은 재고 = 지금 가진 재고 − 보낸 물건',
+    cost: `이번 주 비용 = (남은 재고 ${row.invA}개 × ${cfg.hold}) + (못 보낸 주문 ${row.back}개 × ${cfg.back})`
   };
   M.msg[st] = `❌ ${bad.map(f => MLABEL[f]).join(', ')} 계산이 맞지 않습니다. 고친 뒤 다시 확인을 누르세요.`
-    + (M.tries[st] >= 2 ? `<br>💡 ${bad.map(f => hints[f]).join(' / ')}` : '');
+    + (M.tries[st] >= (st === 3 ? 1 : 2) ? `<br>💡 ${bad.map(f => hints[f]).join(' / ')}` : '');
   mRedraw(seat, sim);
 }
 function mRedraw(seat, sim) {
@@ -889,9 +917,12 @@ async function submitOrder() {
   const seat = mySeat(G.teams); if (!seat) return;
   const team = G.teams[seat.t], sim = simTeam(cfg, team);
   if (!sim.open) return;
+  if (cfg.mode === 'auto' && cfg.costCalc && seat.roles.some(r => !mState(r, sim.cur).ok[3])) {
+    alert('이번 주 비용 계산이 아직 맞지 않습니다. 비용을 맞게 계산한 뒤에 주문할 수 있습니다.'); return;
+  }
   if (cfg.mode === 'manual') {
     const notYet = seat.roles.filter(r => !mState(r, sim.cur).ok.every(Boolean));
-    if (notYet.length) { alert('①~③ 계산에 아직 틀린 곳이 있습니다. 계산을 맞게 고친 뒤에 주문할 수 있습니다.'); return; }
+    if (notYet.length) { alert('①~③ 또는 이번 주 비용 계산에 아직 틀린 곳이 있습니다. 계산을 맞게 고친 뒤에 주문할 수 있습니다.'); return; }
   }
   const obj = {};
   for (const r of seat.roles) {

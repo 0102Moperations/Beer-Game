@@ -128,6 +128,7 @@ details summary{cursor:pointer;font-size:14px;font-weight:700;}
         <div class="field" style="grid-column:span 2;"><label>진행 방식</label><select id="c-mode" style="min-width:0;">
           <option value="manual" selected>직접 계산 — 학생이 ①~③을 계산해 입력하고 ④ 주문</option>
           <option value="auto">자동 계산 — ①~③은 자동, 학생은 ④ 주문만</option></select></div>
+        <div class="field" style="grid-column:span 2;"><label>자동 계산 방식에서 비용 계산</label><label style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text);padding-top:8px;"><input type="checkbox" id="c-cost"> 학생이 이번 주 비용을 직접 계산</label></div>
         <div class="field"><label>팀 수</label><input type="number" id="c-teams" min="1" max="40" value="18"></div>
         <div class="field"><label>시작 재고 · Retailer</label><input type="number" id="c-R" min="0" value="8"></div>
         <div class="field"><label>시작 재고 · Distributor</label><input type="number" id="c-D" min="0" value="8"></div>
@@ -162,7 +163,8 @@ details summary{cursor:pointer;font-size:14px;font-weight:700;}
               <button class="sec" onclick="openPresent()">📺 발표 화면</button>
             </div>
             <div style="margin-top:12px;font-size:13px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">진행 방식: <b id="mode-now"></b>
-              <button class="sec mini" id="btn-mode" onclick="switchMode()" style="padding:5px 10px;font-size:12px;"></button></div>
+              <button class="sec mini" id="btn-mode" onclick="switchMode()" style="padding:5px 10px;font-size:12px;"></button>
+              <label id="cost-wrap" style="display:flex;align-items:center;gap:5px;font-size:12px;color:var(--text);"><input type="checkbox" id="cost-calc" onchange="setCostCalc(this.checked)"> 학생이 이번 주 비용도 직접 계산</label></div>
             <div class="dstrip" id="dstrip"></div>
             <p class="hint">숫자는 그 주의 고객 수요입니다(교수자만 봅니다). 주차를 공개해야 학생들이 그 주를 진행할 수 있습니다. 노란 테두리가 다음에 공개할 주입니다. 학생 화면에는 전체 주 수가 보이지 않으니, 언제든 <b>게임 종료</b>로 끝낼 수 있습니다.</p>
           </div>
@@ -290,7 +292,8 @@ function normCfg0(c) {
     initInv: { R: +(ii.R ?? 8), D: +(ii.D ?? 8), W: +(ii.W ?? 8), M: +(ii.D ?? 8), F: +(ii.F ?? 12) },   // 3인 팀 M은 Distributor 시작 재고
     pipeline: +(c.pipeline ?? 4), orderDelay: Math.max(1, +(c.orderDelay ?? 1)), shipDelay: Math.max(1, +(c.shipDelay ?? 1)),
     hold: +(c.hold ?? 5), back: +(c.back ?? 10), released: +(c.released ?? 0), teams: +(c.teams ?? 18),
-    mode: c.mode === 'auto' ? 'auto' : 'manual'   // 기본은 직접 계산(manual). auto: ①~③ 자동 계산
+    mode: c.mode === 'auto' ? 'auto' : 'manual',  // 기본은 직접 계산(manual). auto: ①~③ 자동 계산
+    costCalc: c.costCalc === true                  // 자동 계산 방식에서 학생이 이번 주 비용을 직접 계산할지 (직접 계산 방식은 항상 계산)
   };
 }
 
@@ -504,7 +507,7 @@ async function createGame() {
   if (!demand.length || demand.some(v => !Number.isInteger(v) || v < 0)) { setMsg('수요는 0 이상의 정수로 입력해 주세요.', true); return; }
   if (demand.length > 60) { setMsg('최대 60주까지 가능합니다.', true); return; }
   const c = {
-    mode: $('c-mode').value, teams: num('c-teams'), demand,
+    mode: $('c-mode').value, costCalc: $('c-cost').checked, teams: num('c-teams'), demand,
     initInv: { R: num('c-R'), D: num('c-D'), W: num('c-W'), F: num('c-F') },
     pipeline: num('c-P'), orderDelay: num('c-Lo'), shipDelay: num('c-Ls'),
     hold: num('c-h'), back: num('c-b'), released: 0, created: Date.now()
@@ -554,8 +557,10 @@ function render() {
   renderClassSd(rk);
   $('mode-now').textContent = cfg.mode === 'manual' ? '직접 계산 (학생이 ①~③ 계산 후 ④ 주문)' : '자동 계산 (①~③ 자동, ④ 주문만)';
   $('btn-mode').textContent = cfg.mode === 'manual' ? '자동 계산으로 바꾸기' : '직접 계산으로 바꾸기';
+  $('cost-wrap').style.display = cfg.mode === 'auto' ? 'flex' : 'none';
+  $('cost-calc').checked = cfg.costCalc; $('cost-calc').disabled = cfg.ended;
   $('btn-mode').disabled = cfg.ended;
-  $('cfg-sum').innerHTML = `설정: ${cfg.mode === 'manual' ? '직접 계산' : '자동 계산'} 방식 · 팀 ${cfg.teams}개 · ${W}주 · 시작 재고 R${cfg.initInv.R}/D${cfg.initInv.D}/W${cfg.initInv.W}/F${cfg.initInv.F} · 오고 있는 물량 ${cfg.pipeline} · 주문 지연 ${cfg.orderDelay}주 · 배송 지연 ${cfg.shipDelay}주 · 남은 재고 ${cfg.hold}만원 / 못 보낸 주문 ${cfg.back}만원`;
+  $('cfg-sum').innerHTML = `설정: ${cfg.mode === 'manual' ? '직접 계산' : '자동 계산' + (cfg.costCalc ? '(비용은 직접 계산)' : '')} 방식 · 팀 ${cfg.teams}개 · ${W}주 · 시작 재고 R${cfg.initInv.R}/D${cfg.initInv.D}/W${cfg.initInv.W}/F${cfg.initInv.F} · 오고 있는 물량 ${cfg.pipeline} · 주문 지연 ${cfg.orderDelay}주 · 배송 지연 ${cfg.shipDelay}주 · 남은 재고 ${cfg.hold}만원 / 못 보낸 주문 ${cfg.back}만원`;
   if (!$('present').classList.contains('hidden')) renderPresent(rk);
   runBots(teams);
 }
@@ -747,6 +752,10 @@ async function loadCsv(inp) {
 }
 
 /* ══ 관리 ══ */
+async function setCostCalc(on) {
+  await DB.set(base() + '/config/costCalc', !!on);
+  setMsg(on ? '자동 계산 방식에서도 학생이 이번 주 비용을 직접 계산합니다.' : '비용 계산을 껐습니다. 학생 화면에 비용 식이 그대로 보입니다.');
+}
 async function switchMode() {
   const to = cfg.mode === 'manual' ? 'auto' : 'manual';
   const txt = to === 'manual' ? '직접 계산(학생이 ①~③을 계산해 입력)' : '자동 계산(①~③ 자동, 주문만 입력)';
