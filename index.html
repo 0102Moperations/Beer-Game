@@ -210,6 +210,7 @@ details.lg summary{cursor:pointer;font-size:13px;font-weight:500;color:var(--tex
     <span class="badge">Module 2</span>
     <span class="demo-flag hidden" id="demo-flag">체험 모드</span>
     <span id="who-tag" style="margin-left:auto;font-size:11px;color:var(--text3);"></span>
+    <button class="hub-link hidden" id="logout-btn" onclick="logout()" style="margin-left:8px;cursor:pointer;font-family:inherit;">로그아웃</button>
     <a href="../index.html" class="hub-link" id="hub-link" style="margin-left:8px;">🏠 허브</a>
   </div>
 
@@ -601,10 +602,18 @@ async function doLogin() {
 
 function enter() {
   $('who-tag').textContent = `${user.className} · ${user.name}`;
+  $('logout-btn').classList.remove('hidden');
   if (unsub) unsub();
   unsub = DB.listen(`beergame/${user.code}`, v => { G = v; render(); });
 }
 
+function logout() {
+  if (!confirm('로그아웃할까요?\n같은 이름으로 다시 들어오면 내 자리와 기록이 그대로 이어집니다.')) return;
+  if (DEMO) sessionStorage.removeItem('bgDemoUser'); else localStorage.removeItem(LS_KEY);
+  user = null; selTeam = null; selRole = null; MS = {}; draft = {}; lastDone = null;
+  $('who-tag').textContent = ''; $('logout-btn').classList.add('hidden');
+  switchUser();
+}
 function switchUser() {
   if (unsub) unsub(); unsub = null; G = null; lastKey = '';
   $('in-code').value = DEMO ? 'demo' : ''; $('in-name').value = '';
