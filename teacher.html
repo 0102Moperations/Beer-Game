@@ -215,6 +215,19 @@ details summary{cursor:pointer;font-size:14px;font-weight:700;}
       </div>
     </div>
 
+    <div class="card hidden" id="names-card">
+      <details id="names-box">
+        <summary>🏷️ 조 이름 정하기 (<span id="nm-count">0</span>개 조에 이름 있음)</summary>
+        <p class="hint">조마다 이름을 붙이면 학생 화면, 순위, 발표 화면에 "1조" 대신 이 이름이 나옵니다. 비워 둔 조는 "1조"처럼 번호로 나옵니다. 12자 이내로 쓰세요. 게임을 초기화해도 이름은 남습니다.</p>
+        <div id="nm-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin:10px 0;"></div>
+        <div class="controls">
+          <button onclick="saveNames()">조 이름 저장</button>
+          <button class="danger" onclick="clearNames()">이름 모두 지우기</button>
+        </div>
+        <div class="msg" id="nm-msg"></div>
+      </details>
+    </div>
+
     <div class="card hidden" id="assign-card">
       <details id="assign-box">
         <summary>👥 조 편성 (명단 <span id="as-total">0</span>명 중 <span id="as-count">0</span>명 배정)</summary>
@@ -291,6 +304,9 @@ const ROLE = {
   M: { en: 'Distributor + Wholesaler', short: 'Dist.+Whole.', ko: '3인 팀용', icon: '🚚🏬', color: '#3A9BB8' },
   F: { en: 'Factory',     ko: '공장',     icon: '🏭', color: '#D6474A' }
 };
+/* 조 이름: 교수자가 정한 이름(beergame/{수업코드}/names/{조 번호}), 없으면 'N조' */
+let TEAM_NAMES = {};
+const TN = t => (TEAM_NAMES && TEAM_NAMES[t]) ? String(TEAM_NAMES[t]) : `${t}조`;
 const chainOf = team => (team && team.seats && team.seats.M) ? ['R', 'M', 'F'] : ROLES;
 const stageOf = (sim, r) => sim.stages.find(S => S.role === r);
 const DEMAND_COLOR = '#1B5FA8';
@@ -527,9 +543,9 @@ function pickClass() {
   if (unsub) unsub();
   if (rosterUnsub) rosterUnsub();
   G = null;
-  if (!code) { $('setup').classList.add('hidden'); $('running').classList.add('hidden'); $('roster-card').classList.add('hidden'); $('assign-card').classList.add('hidden'); return; }
+  if (!code) { $('setup').classList.add('hidden'); $('running').classList.add('hidden'); $('roster-card').classList.add('hidden'); $('assign-card').classList.add('hidden'); $('names-card').classList.add('hidden'); return; }
   unsub = DB.listen(base(), v => { G = v; render(); });
-  $('roster-card').classList.remove('hidden'); $('assign-card').classList.remove('hidden');
+  $('roster-card').classList.remove('hidden'); $('assign-card').classList.remove('hidden'); $('names-card').classList.remove('hidden');
   rosterUnsub = DB.listen(`roster/${code}`, v => { roster = v && typeof v === 'object' ? Object.keys(v).filter(k => v[k] === true) : []; renderRoster(); renderAssign(); });
 }
 
@@ -555,12 +571,16 @@ async function createGame() {
 
 /* ══ 렌더 ══ */
 function render() {
+  TEAM_NAMES = (G && G.names) || {};
+  if (G && G.config) cfg = normCfg(G.config);      // 조 수를 먼저 알아야 이름·편성 칸을 그림
+  renderNames();
   renderAssign();
   if (!G || !G.config) {
     $('running').classList.add('hidden'); $('setup').classList.remove('hidden'); fillSetup(); return;
   }
   $('setup').classList.add('hidden'); $('running').classList.remove('hidden');
   cfg = normCfg(G.config);
+  TEAM_NAMES = G.names || {};
   const teams = G.teams || {}, W = cfg.demand.length, rel = cfg.released;
   const rk = rankTeams(cfg, teams);
 
@@ -617,7 +637,7 @@ function renderTable(teams, rk) {
     const has = Object.keys(seats).length;
     const empty = chainOf(team).some(r => !seats[r]);
     const cells = seats.M ? `<td>${cell('R')}</td><td colspan="2" style="text-align:center;">${cell('M')}</td><td>${cell('F')}</td>` : ROLES.map(r => `<td>${cell(r)}</td>`).join('');
-    rows.push(`<tr${has ? '' : ' style="opacity:.5"'}><td>${x && x.rank ? x.rank : '-'}</td><td><b>${t}조</b></td>${cells}
+    rows.push(`<tr${has ? '' : ' style="opacity:.5"'}><td>${x && x.rank ? x.rank : '-'}</td><td><b>${esc(TN(t))}</b>${TEAM_NAMES[t] ? ` <span class="small">${t}조</span>` : ''}</td>${cells}
       <td class="num">${sim.finished ? '<span class="ok">완료</span>' : `${sim.done}주`}</td>
       <td class="num">${sim.done ? man(sim.teamCost) : '-'}</td><td class="num">${sim.done ? man(sim.avg) : '-'}</td>
       <td>${empty ? `<button class="mini sec" onclick="fillBots(${t})">🤖 빈 자리 봇</button>` : ''}</td></tr>`);
@@ -627,7 +647,7 @@ function renderTable(teams, rk) {
 
 function renderDetailSelect(rk) {
   const sel = $('det-team'), prev = sel.value;
-  const opts = rk.all.map(x => `<option value="${x.t}">${x.t}조</option>`).join('');
+  const opts = rk.all.map(x => `<option value="${x.t}">${esc(TN(x.t))}</option>`).join('');
   if (sel.dataset.o !== opts) { sel.innerHTML = opts || '<option value="">-</option>'; sel.dataset.o = opts; if (prev) sel.value = prev; }
   renderDetail();
 }
@@ -667,7 +687,7 @@ async function release(d) {
     if (anyDone) { alert(`${rel}주차를 이미 제출한 팀이 있어 되돌릴 수 없습니다.`); return; }
   }
   if (d > 0 && rel === 0) {
-    const notFull = []; for (let t = 1; t <= cfg.teams; t++) { const s = (G.teams && G.teams[t] && G.teams[t].seats) || {}; if (Object.keys(s).length && !chainOf({ seats: s }).every(r => s[r])) notFull.push(t + '조'); }
+    const notFull = []; for (let t = 1; t <= cfg.teams; t++) { const s = (G.teams && G.teams[t] && G.teams[t].seats) || {}; if (Object.keys(s).length && !chainOf({ seats: s }).every(r => s[r])) notFull.push(TN(t)); }
     if (notFull.length && !confirm(`자리가 덜 찬 팀이 있습니다: ${notFull.join(', ')}\n이 팀들은 자리가 다 찰 때까지 시작하지 못합니다. 그래도 시작할까요?`)) return;
   }
   try { await DB.set(base() + '/config/released', nv); } catch (e) { setMsg('바꾸지 못했습니다. (' + e.message + ')', true); }
@@ -681,7 +701,7 @@ async function endGame() {
   if (v == null) return;
   const n = Number(v);
   if (!Number.isInteger(n) || n < 1 || n > maxD) { alert(`1~${maxD} 사이 정수로 입력해 주세요.`); return; }
-  const short = rk.played.filter(x => x.done < n).map(x => x.t + '조');
+  const short = rk.played.filter(x => x.done < n).map(x => TN(x.t));
   if (short.length && !confirm(`${n}주차를 다 마치지 못한 팀이 있습니다: ${short.join(', ')}\n이 팀들은 마친 주까지만 계산합니다. 종료할까요?`)) return;
   try { await DB.set(base() + '/config/endWeek', n); setMsg(`🏁 ${n}주차에서 게임을 끝냈습니다. 학생 화면이 결과 화면으로 바뀝니다.`); }
   catch (e) { setMsg('종료하지 못했습니다. (' + e.message + ')', true); }
@@ -734,14 +754,14 @@ function closePresent() { $('present').classList.add('hidden'); }
 function renderPresent(rk) {
   $('p-sub').textContent = cfg.ended ? `🏁 최종 순위 · ${cfg.endWeek}주차에서 종료 · 비용이 낮을수록 위` : `${cfg.released}주차 진행 중 · 비용이 낮을수록 위 (주당 평균 비용 기준)`;
   $('p-list').innerHTML = rk.played.map(x => `<div class="p-row"><div class="rk">${x.rank === 1 ? '🥇' : x.rank === 2 ? '🥈' : x.rank === 3 ? '🥉' : x.rank}</div>
-    <div class="tm">${x.t}조</div><div class="wk">${x.sim.finished ? '완료' : x.done + '주'}</div><div class="cs">${man(x.cost)}</div><div class="av">주당 ${man(x.avg)}</div></div>`).join('')
+    <div class="tm">${esc(TN(x.t))}</div><div class="wk">${x.sim.finished ? '완료' : x.done + '주'}</div><div class="cs">${man(x.cost)}</div><div class="av">주당 ${man(x.avg)}</div></div>`).join('')
     || '<div style="color:#9fb6d3;font-size:18px;padding:30px;">아직 1주차를 마친 팀이 없습니다</div>';
   $('p-compare').innerHTML = cfg.ended ? compareHtml(rk) : '';
   /* 종료 후에만: 팀별 그래프 두 개를 나란히, 그 아래 반 전체 평균 (게임 중에 보이면 팀원 주문이 드러남) */
   $('p-detail').classList.toggle('hidden', !cfg.ended || !rk.played.length);
   if (cfg.ended && rk.played.length) {
     const sel = $('p-team'), prev = sel.value;
-    const opts = rk.played.map(x => `<option value="${x.t}">${x.t}조 (${x.rank}위)</option>`).join('');
+    const opts = rk.played.map(x => `<option value="${x.t}">${esc(TN(x.t))} (${x.rank}위)</option>`).join('');
     if (sel.dataset.o !== opts) { sel.innerHTML = opts; sel.dataset.o = opts; if (prev) sel.value = prev; }
     const x = rk.played.find(y => y.t === +sel.value) || rk.played[0];
     $('p-chart').innerHTML = orderChart(cfg, x.sim, { h: 280 });
@@ -765,11 +785,42 @@ function compareHtml(rk) {
   const maxOf = x => Math.max(...x.sim.stages.flatMap(S => S.rows.slice(0, x.done).map(y => y.order)));
   const hi = Math.max(maxOf(worst), maxOf(best));                    // 두 그래프 세로축을 같게
   const card = (x, cls, label, desc) => `<div class="cmp-card ${cls}"><div class="lb">${label}</div>
-    <div class="bx">${x.t}조 · 공장 주문이 고객 수요의 ${x.amp.toFixed(1)}배로 출렁임</div>
+    <div class="bx">${esc(TN(x.t))} · 공장 주문이 고객 수요의 ${x.amp.toFixed(1)}배로 출렁임</div>
     <div class="ds">${desc} · 총비용 ${man(x.cost)} (${x.rank}위)</div>${orderChart(cfg, x.sim, { h: 280, hi })}</div>`;
   return `<div class="cmp">${card(worst, 'bad', '🌊 가장 크게 출렁인 팀', '채찍 효과가 가장 컸습니다')}${card(best, 'good', '🛡️ 가장 잘 막아 낸 팀', '채찍 효과가 가장 작았습니다')}</div>
     <div style="color:#9fb6d3;font-size:13px;margin:-12px 0 18px;">두 그래프의 세로축 눈금은 같습니다. 점선이 고객 수요, 색 선이 각 역할의 주문입니다.</div>`;
 }
+
+/* ══ 조 이름: beergame/{수업코드}/names/{조 번호} = 이름 ══ */
+function renderNames() {
+  if (!code) return;
+  const N = teamCount(), cur = (G && G.names) || {};
+  $('nm-count').textContent = Object.keys(cur).filter(k => cur[k]).length;
+  const key = N + '|' + JSON.stringify(cur);
+  if ($('nm-grid').dataset.k === key) return;
+  if ($('nm-grid').contains(document.activeElement)) return;      // 입력 중에는 다시 그리지 않음
+  $('nm-grid').dataset.k = key;
+  $('nm-grid').innerHTML = Array.from({ length: N }, (_, i) => `<label style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text);">
+    <span style="width:38px;color:var(--text2);">${i + 1}조</span>
+    <input type="text" maxlength="12" id="nm-${i + 1}" value="${esc(cur[i + 1] || '')}" placeholder="${i + 1}조" style="flex:1;min-width:0;padding:7px 10px;"></label>`).join('');
+}
+async function saveNames() {
+  const N = teamCount(), obj = {}, seen = {};
+  for (let t = 1; t <= N; t++) {
+    const v = ($('nm-' + t).value || '').trim().replace(/\s+/g, ' ');
+    if (!v) continue;
+    if (/[<>&"'`]/.test(v)) { nmMsg(`${t}조 이름에는 < > & " ' 기호를 쓸 수 없습니다.`, true); return; }
+    if (seen[v]) { nmMsg(`'${v}'이(가) ${seen[v]}조와 ${t}조에 겹칩니다. 서로 다른 이름을 써 주세요.`, true); return; }
+    seen[v] = t; obj[t] = v;
+  }
+  try { await DB.set(base() + '/names', Object.keys(obj).length ? obj : null); $('nm-grid').dataset.k = ''; nmMsg(`✅ ${Object.keys(obj).length}개 조 이름을 저장했습니다. 학생 화면에 바로 반영됩니다.`); }
+  catch (e) { nmMsg('저장하지 못했습니다. (' + e.message + ')', true); }
+}
+async function clearNames() {
+  if (!confirm('조 이름을 모두 지우고 "1조, 2조"로 되돌릴까요?')) return;
+  await DB.remove(base() + '/names'); $('nm-grid').dataset.k = ''; nmMsg('조 이름을 지웠습니다.');
+}
+const nmMsg = (t, err) => { $('nm-msg').textContent = t; $('nm-msg').className = 'msg' + (err ? ' err' : ''); };
 
 /* ══ 조 편성: beergame/{수업코드}/assign/{이름} = 조 번호 ══ */
 const asMsg = (t, err) => { $('as-msg').textContent = t; $('as-msg').className = 'msg' + (err ? ' err' : ''); };
@@ -790,11 +841,11 @@ function renderAssign() {
   let sum = Object.keys(by).sort((a, b) => a - b).map(t => {
     const m = by[t].sort((a, b) => a.localeCompare(b, 'ko'));
     const warn = m.length > 4 || m.length < 3;
-    return `<div style="font-size:13px;margin:3px 0;"><b>${t}조</b> <span class="${warn ? 'wait' : 'small'}">(${m.length}명${m.length === 3 ? ' · 3인 팀' : warn ? ' · 3~4명이 되게 조정해 주세요' : ''})</span> ${m.map(esc).join(', ')}</div>`;
+    return `<div style="font-size:13px;margin:3px 0;"><b>${esc(TN(t))}</b> <span class="${warn ? 'wait' : 'small'}">(${m.length}명${m.length === 3 ? ' · 3인 팀' : warn ? ' · 3~4명이 되게 조정해 주세요' : ''})</span> ${m.map(esc).join(', ')}</div>`;
   }).join('');
   if (Object.keys(A).length && un.length) sum = `<div class="warn" style="margin-bottom:8px;font-size:12px;">아직 조가 없는 학생 ${un.length}명: ${un.map(esc).join(', ')} — 이 학생들은 게임에 들어올 수 없습니다.</div>` + sum;
   $('as-summary').innerHTML = sum || '<span class="small">아직 배정한 학생이 없습니다. 지금은 학생이 조를 직접 고릅니다.</span>';
-  const opts = t => `<option value="">미배정</option>` + Array.from({ length: N }, (_, i) => `<option value="${i + 1}"${+t === i + 1 ? ' selected' : ''}>${i + 1}조</option>`).join('');
+  const opts = t => `<option value="">미배정</option>` + Array.from({ length: N }, (_, i) => `<option value="${i + 1}"${+t === i + 1 ? ' selected' : ''}>${esc(TN(i + 1))}</option>`).join('');
   const html = names.map(n => `<label style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text);background:var(--surface2);border-radius:8px;padding:5px 8px;">
     <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(n)}${roster.includes(n) ? '' : ' <span class="small">(명단 밖)</span>'}</span>
     <select style="min-width:0;padding:4px 6px;font-size:12px;" onchange="setAssign('${esc(n)}', this.value)">${opts(A[n])}</select></label>`).join('');
@@ -806,7 +857,7 @@ async function ensureTeams(n) {
 }
 async function setAssign(name, t) {
   try {
-    if (t) { await DB.set(`${base()}/assign/${name}`, Number(t)); await ensureTeams(Number(t)); asMsg(`✅ ${name} → ${t}조`); }
+    if (t) { await DB.set(`${base()}/assign/${name}`, Number(t)); await ensureTeams(Number(t)); asMsg(`✅ ${name} → ${TN(t)}`); }
     else { await DB.remove(`${base()}/assign/${name}`); asMsg(`${name} 배정을 뺐습니다.`); }
   } catch (e) { asMsg('저장하지 못했습니다. (' + e.message + ')', true); }
 }

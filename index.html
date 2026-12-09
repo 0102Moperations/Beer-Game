@@ -245,7 +245,7 @@ details.lg summary{cursor:pointer;font-size:13px;font-weight:500;color:var(--tex
   <!-- ══ 팀·역할 선택 ══ -->
   <div class="screen" id="s-join">
     <div class="card" id="team-card">
-      <div class="card-title" id="team-card-title">① 우리 팀 번호를 고르세요</div>
+      <div class="card-title" id="team-card-title">① 우리 조를 고르세요</div>
       <div class="team-grid" id="team-grid"></div>
       <div id="my-assign"></div>
     </div>
@@ -359,6 +359,9 @@ const ROLE = {
   M: { en: 'Distributor + Wholesaler', short: 'Dist.+Whole.', ko: '3인 팀용', icon: '🚚🏬', color: '#3A9BB8' },
   F: { en: 'Factory',     ko: '공장',     icon: '🏭', color: '#D6474A' }
 };
+/* 조 이름: 교수자가 정한 이름(beergame/{수업코드}/names/{조 번호}), 없으면 'N조' */
+let TEAM_NAMES = {};
+const TN = t => (TEAM_NAMES && TEAM_NAMES[t]) ? String(TEAM_NAMES[t]) : `${t}조`;
 const chainOf = team => (team && team.seats && team.seats.M) ? ['R', 'M', 'F'] : ROLES;
 const stageOf = (sim, r) => sim.stages.find(S => S.role === r);
 const DEMAND_COLOR = '#1B5FA8';
@@ -640,6 +643,7 @@ function render() {
     show('s-nogame'); return;
   }
   cfg = normCfg(G.config);
+  TEAM_NAMES = G.names || {};
   const teams = G.teams || {};
   const seat = mySeat(teams);
   if (!seat) { renderJoin(teams); show('s-join'); return; }
@@ -671,24 +675,24 @@ function renderJoin(teams) {
     }
     const mates = Object.entries(G.assign).filter(([n, t]) => +t === at).map(([n]) => n).sort((a, b) => a.localeCompare(b, 'ko'));
     $('team-card-title').textContent = '① 우리 조 (교수님이 배정)';
-    $('my-assign').innerHTML = `<div style="font-size:22px;font-weight:700;color:var(--navy);margin-bottom:6px;">${at}조</div>
+    $('my-assign').innerHTML = `<div style="font-size:22px;font-weight:700;color:var(--navy);margin-bottom:6px;">${esc(TN(at))}</div>
       <div style="font-size:13px;color:var(--text2);">팀원: ${mates.map(n => n === user.name ? `<b>${esc(n)}(나)</b>` : esc(n)).join(', ')} · ${mates.length}명</div>
       ${mates.length === 3 ? '<div class="info" style="margin:10px 0 0;">우리 조는 3명입니다. 한 사람이 맨 오른쪽 <b>Distributor + Wholesaler</b> 역할을 맡으세요.</div>' : ''}`;
     selTeam = at;
   } else {
     $('team-grid').style.display = '';
-    $('team-card-title').textContent = '① 우리 팀 번호를 고르세요';
+    $('team-card-title').textContent = '① 우리 조를 고르세요';
     $('my-assign').innerHTML = '';
   }
   $('team-grid').innerHTML = Array.from({ length: cfg.teams }, (_, i) => {
     const t = i + 1, seats = (teams[t] && teams[t].seats) || {};
     const dots = ROLES.map(r => { const q = seats[r] ? r : (seats.M && (r === 'D' || r === 'W')) ? 'M' : null;
       return `<span class="dot${q ? ' on' : ''}" style="${q ? 'background:' + ROLE[q].color : ''}" title="${ROLE[r].en}"></span>`; }).join('');
-    return `<button class="tbtn${selTeam === t ? ' sel' : ''}" onclick="pickTeam(${t})"><div class="tn">${t}조</div><div class="dots">${dots}</div></button>`;
+    return `<button class="tbtn${selTeam === t ? ' sel' : ''}" onclick="pickTeam(${t})"><div class="tn">${esc(TN(t))}</div><div class="dots">${dots}</div></button>`;
   }).join('');
   if (!selTeam) { $('role-card').style.display = 'none'; return; }
   $('role-card').style.display = 'block';
-  $('role-team').textContent = `${selTeam}조`;
+  $('role-team').textContent = TN(selTeam);
   const seats = (teams[selTeam] && teams[selTeam].seats) || {};
   /* 배정된 조의 인원 (배정 안 했으면 0) */
   const size = at ? Object.values(G.assign).filter(t => +t === at).length : 0;
@@ -755,7 +759,7 @@ function rulesHtml() {
     <div class="ri">🏁 <span>시작 재고는 역할마다 다릅니다: Retailer ${cfg.initInv.R}개, Distributor ${cfg.initInv.D}개, Wholesaler ${cfg.initInv.W}개, Factory ${cfg.initInv.F}개 (3인 팀의 Distributor + Wholesaler는 ${cfg.initInv.M}개). 1주차에는 모든 역할에 물건 ${cfg.pipeline}개가 입고되고, Retailer를 뺀 역할은 첫 주문으로 ${cfg.pipeline}개를 받습니다. 게임이 몇 주차에 끝날지는 교수자가 정합니다.</span></div>`;
 }
 function renderLobby(seat, team, full, sim) {
-  $('lobby-team').textContent = `${seat.t}조 · 내 역할: ${seat.roles.map(roleLabel).join(' + ')}`;
+  $('lobby-team').textContent = `${TN(seat.t)} · 내 역할: ${seat.roles.map(roleLabel).join(' + ')}`;
   $('lobby-chain').innerHTML = chainHtml(team, seat.roles, null);
   const r0 = seat.roles[0];
   $('lobby-start').innerHTML = `<div class="h">🏁 내 시작 조건 — ${ROLE[r0].icon} ${ROLE[r0].en}</div>
@@ -1010,7 +1014,7 @@ function lbHtml(rk, myT, final) {
     const me = x.t === myT, rc = x.rank === 1 ? 'r1' : x.rank === 2 ? 'r2' : x.rank === 3 ? 'r3' : '';
     const md = x.rank === 1 ? '🥇' : x.rank === 2 ? '🥈' : x.rank === 3 ? '🥉' : x.rank;
     return `<div class="lb-row${me ? ' me-row' : ''}"><div class="lb-rank ${rc}">${md}</div>
-      <div class="lb-name">${me ? '⭐ ' : ''}${x.t}조</div>
+      <div class="lb-name">${me ? '⭐ ' : ''}${esc(TN(x.t))}</div>
       <div class="lb-wk">${x.sim.finished ? '<span style="color:var(--green)">완료</span>' : x.done + '주'}</div>
       <div class="lb-bar-wrap"><div class="lb-bar" style="width:${Math.max(4, Math.round(x.avg / mx * 100))}%"></div></div>
       <div class="lb-val">${man(x.cost)}</div><div class="lb-avg">주당 ${man(x.avg)}</div></div>`;
@@ -1053,7 +1057,7 @@ function renderFinal(seat, team, sim, teams) {
   if (lastKey === fk) { renderPodium(seat, teams, sim); fRank(seat, teams); return; }
   lastKey = fk;
   const myCost = seat.roles.reduce((a, r) => a + stageOf(sim, r).cum, 0);
-  $('f-team').textContent = `${seat.t}조 · ${sim.done}주 총비용` + (sim.done < cfg.W ? ` (게임은 ${cfg.W}주차에 끝났고, 우리 팀은 ${sim.done}주까지 진행)` : '');
+  $('f-team').textContent = `${TN(seat.t)} · ${sim.done}주 총비용` + (sim.done < cfg.W ? ` (게임은 ${cfg.W}주차에 끝났고, 우리 팀은 ${sim.done}주까지 진행)` : '');
   $('f-cost').textContent = man(sim.teamCost);
   $('f-my').textContent = `${man(myCost)} (${seat.roles.map(r => ROLE[r].en).join(' + ')})`;
   fRank(seat, teams);
@@ -1089,12 +1093,12 @@ function renderPodium(seat, teams, sim) {
     const x = list[i];
     if (!x) return `<div class="pod empty"><div class="md">${medal[i]}</div><div class="tn">-</div></div>`;
     return `<div class="pod${i === 0 ? ' p1' : ''}${x.t === seat.t ? ' me' : ''}"><div class="md">${medal[i]}</div>
-      <div class="tn">${x.t === seat.t ? '⭐ ' : ''}${x.t}조</div><div class="cs">${man(x.cost)}</div>
+      <div class="tn">${x.t === seat.t ? '⭐ ' : ''}${esc(TN(x.t))}</div><div class="cs">${man(x.cost)}</div>
       <div class="sm">${x.done}주 · 주당 ${man(x.avg)}</div></div>`;
   };
   // 시상대 순서: 2위 · 1위 · 3위
   let h = `<div class="podium">${pod(1)}${pod(0)}${pod(2)}</div>`;
-  if (me) h += `<div class="myrow"><span class="rk">${me.rank}위</span><span>⭐ 우리 팀 ${seat.t}조 <span style="font-size:12px;color:var(--text2);">(${list.length}팀 중 · ${me.done}주)</span></span><span class="cs">${man(me.cost)}</span></div>`;
+  if (me) h += `<div class="myrow"><span class="rk">${me.rank}위</span><span>⭐ 우리 팀 ${esc(TN(seat.t))} <span style="font-size:12px;color:var(--text2);">(${list.length}팀 중 · ${me.done}주)</span></span><span class="cs">${man(me.cost)}</span></div>`;
   $('f-podium').innerHTML = h;
 }
 function fRank(seat, teams) {
