@@ -96,6 +96,8 @@ tr:hover td{background:#FAF9F6;}
 .cmp-card .bx{font-size:26px;font-weight:700;margin-bottom:2px;}
 .cmp-card .ds{font-size:13px;color:#6A6A72;margin-bottom:8px;}
 .cmp-card.bad .lb{color:#D6474A;}.cmp-card.good .lb{color:#2A9D5C;}
+.p-sec{font-size:18px;font-weight:700;margin:4px 0 10px;display:flex;align-items:center;gap:10px;}
+.p-sec select{min-width:110px;padding:6px 10px;font-size:14px;}
 .p-close{position:fixed;top:16px;right:20px;background:rgba(255,255,255,.15);}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px;}
 .chip{background:var(--navy-l);color:var(--navy);border-radius:20px;padding:4px 6px 4px 11px;font-size:12px;display:flex;align-items:center;gap:4px;}
@@ -235,6 +237,16 @@ details summary{cursor:pointer;font-size:14px;font-weight:700;}
   <h1 id="p-title">🍺 Beer Game 실시간 순위</h1>
   <div class="sub" id="p-sub"></div>
   <div id="p-compare"></div>
+  <div id="p-detail" class="hidden">
+    <div class="p-sec">📈 팀별 그래프 <select id="p-team" onchange="renderPresent(rankTeams(cfg, G.teams || {}))"></select></div>
+    <div class="cmp">
+      <div class="cmp-card"><div class="lb" style="color:#1B2B4B">주문량 (공장은 생산량)</div><div id="p-chart"></div></div>
+      <div class="cmp-card"><div class="lb" style="color:#1B2B4B">남은 재고 − 못 보낸 주문</div><div id="p-inv"></div></div>
+    </div>
+    <div class="p-sec">🐂 반 전체 채찍 효과 <span style="font-size:13px;color:#9fb6d3;font-weight:400;">4주 이상 진행한 팀 평균 · 막대는 주문량의 표준편차, 오른쪽은 고객 수요 대비 배율</span></div>
+    <div class="cmp-card" style="margin-bottom:22px;"><div id="p-sd" style="max-width:900px;"></div></div>
+    <div class="p-sec">🏆 순위</div>
+  </div>
   <div id="p-list"></div>
 </div>
 
@@ -609,9 +621,10 @@ function renderDetail() {
   $('det-chart').innerHTML = `<div class="small" style="margin-bottom:4px;">주문량 (공장은 생산량)</div>` + orderChart(cfg, sim, { h: 230 });
   $('det-inv').innerHTML = `<div class="small" style="margin-bottom:4px;">남은 재고 − 못 보낸 주문</div>` + netInvChart(cfg, sim, { h: 200 });
 }
-function renderClassSd(rk) {
+function renderClassSd(rk) { $('class-sd').innerHTML = classSdHtml(rk); }
+function classSdHtml(rk) {
   const ok = rk.played.filter(x => x.done >= 4);
-  if (!ok.length) { $('class-sd').innerHTML = '<div class="small" style="padding:20px;text-align:center;">4주 이상 진행한 팀이 생기면 표시됩니다</div>'; return; }
+  if (!ok.length) return '<div class="small" style="padding:20px;text-align:center;">4주 이상 진행한 팀이 생기면 표시됩니다</div>';
   const n = Math.min(...ok.map(x => x.done));
   const dsd = stdev(cfg.demand.slice(0, n));
   const vals = [{ nm: '고객 수요', c: DEMAND_COLOR, v: dsd }, ...ALL_ROLES.map(r => {
@@ -621,7 +634,7 @@ function renderClassSd(rk) {
       v: has.reduce((a, x) => a + stdev(stageOf(x.sim, r).rows.slice(0, x.done).map(y => y.order)), 0) / has.length };
   }).filter(Boolean)];
   const mx = Math.max(...vals.map(v => v.v), 1);
-  $('class-sd').innerHTML = vals.map(v => `<div class="sdbar"><div class="nm" style="color:${v.c}">${v.nm}</div><div class="tr"><i style="width:${v.v / mx * 100}%;background:${v.c}"></i></div><div class="vv">${v.v.toFixed(1)} · ${(v.v / (dsd || 1)).toFixed(1)}배</div></div>`).join('')
+  return vals.map(v => `<div class="sdbar"><div class="nm" style="color:${v.c}">${v.nm}</div><div class="tr"><i style="width:${v.v / mx * 100}%;background:${v.c}"></i></div><div class="vv">${v.v.toFixed(1)} · ${(v.v / (dsd || 1)).toFixed(1)}배</div></div>`).join('')
     + `<div class="small" style="margin-top:6px;">${ok.length}팀 · 각 팀이 진행한 주 전체 기준 (고객 수요는 1~${n}주)</div>`;
 }
 
@@ -706,6 +719,17 @@ function renderPresent(rk) {
     <div class="tm">${x.t}조</div><div class="wk">${x.sim.finished ? '완료' : x.done + '주'}</div><div class="cs">${man(x.cost)}</div><div class="av">주당 ${man(x.avg)}</div></div>`).join('')
     || '<div style="color:#9fb6d3;font-size:18px;padding:30px;">아직 1주차를 마친 팀이 없습니다</div>';
   $('p-compare').innerHTML = cfg.ended ? compareHtml(rk) : '';
+  /* 종료 후에만: 팀별 그래프 두 개를 나란히, 그 아래 반 전체 평균 (게임 중에 보이면 팀원 주문이 드러남) */
+  $('p-detail').classList.toggle('hidden', !cfg.ended || !rk.played.length);
+  if (cfg.ended && rk.played.length) {
+    const sel = $('p-team'), prev = sel.value;
+    const opts = rk.played.map(x => `<option value="${x.t}">${x.t}조 (${x.rank}위)</option>`).join('');
+    if (sel.dataset.o !== opts) { sel.innerHTML = opts; sel.dataset.o = opts; if (prev) sel.value = prev; }
+    const x = rk.played.find(y => y.t === +sel.value) || rk.played[0];
+    $('p-chart').innerHTML = orderChart(cfg, x.sim, { h: 280 });
+    $('p-inv').innerHTML = netInvChart(cfg, x.sim, { h: 280 });
+    $('p-sd').innerHTML = classSdHtml(rk);
+  }
   $('p-title').textContent = cfg.ended ? '🍺 Beer Game 결과' : '🍺 Beer Game 실시간 순위';
 }
 /* 종료 후 발표 화면: 채찍 효과가 가장 컸던 팀 vs 가장 작았던 팀 (공장 주문 표준편차 ÷ 고객 수요 표준편차) */
