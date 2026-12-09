@@ -244,9 +244,10 @@ details.lg summary{cursor:pointer;font-size:13px;font-weight:500;color:var(--tex
 
   <!-- ══ 팀·역할 선택 ══ -->
   <div class="screen" id="s-join">
-    <div class="card">
-      <div class="card-title">① 우리 팀 번호를 고르세요</div>
+    <div class="card" id="team-card">
+      <div class="card-title" id="team-card-title">① 우리 팀 번호를 고르세요</div>
       <div class="team-grid" id="team-grid"></div>
+      <div id="my-assign"></div>
     </div>
     <div class="card" id="role-card" style="display:none;">
       <div class="card-title">② 내 역할을 고르세요 — <span id="role-team" style="color:var(--navy);font-weight:700;"></span></div>
@@ -653,7 +654,32 @@ function render() {
 }
 
 /* ══ 팀·역할 선택 ══ */
+/* 교수자가 조를 배정했으면 자기 조만 보여 줌 (assign: { 이름: 조 번호 }) */
+function assignedTeam() {
+  const A = G && G.assign;
+  if (!A || typeof A !== 'object' || !Object.keys(A).length) return undefined;   // 배정 안 함 → 학생이 직접 고름
+  return A[user.name] ? +A[user.name] : null;                                       // null → 이 학생만 배정 안 됨
+}
 function renderJoin(teams) {
+  const at = assignedTeam();
+  if (at !== undefined) {
+    $('team-grid').style.display = 'none';
+    if (at === null) {
+      $('team-card-title').textContent = '① 우리 조';
+      $('my-assign').innerHTML = `<div class="warn" style="margin:0;">아직 <b>${esc(user.name)}</b> 학생의 조가 배정되지 않았습니다. 교수님께 말씀해 주세요. 배정되면 이 화면이 자동으로 바뀝니다.</div>`;
+      $('role-card').style.display = 'none'; return;
+    }
+    const mates = Object.entries(G.assign).filter(([n, t]) => +t === at).map(([n]) => n).sort((a, b) => a.localeCompare(b, 'ko'));
+    $('team-card-title').textContent = '① 우리 조 (교수님이 배정)';
+    $('my-assign').innerHTML = `<div style="font-size:22px;font-weight:700;color:var(--navy);margin-bottom:6px;">${at}조</div>
+      <div style="font-size:13px;color:var(--text2);">팀원: ${mates.map(n => n === user.name ? `<b>${esc(n)}(나)</b>` : esc(n)).join(', ')} · ${mates.length}명</div>
+      ${mates.length === 3 ? '<div class="info" style="margin:10px 0 0;">우리 조는 3명입니다. 한 사람이 맨 오른쪽 <b>Distributor + Wholesaler</b> 역할을 맡으세요.</div>' : ''}`;
+    selTeam = at;
+  } else {
+    $('team-grid').style.display = '';
+    $('team-card-title').textContent = '① 우리 팀 번호를 고르세요';
+    $('my-assign').innerHTML = '';
+  }
   $('team-grid').innerHTML = Array.from({ length: cfg.teams }, (_, i) => {
     const t = i + 1, seats = (teams[t] && teams[t].seats) || {};
     const dots = ROLES.map(r => { const q = seats[r] ? r : (seats.M && (r === 'D' || r === 'W')) ? 'M' : null;
@@ -664,10 +690,13 @@ function renderJoin(teams) {
   $('role-card').style.display = 'block';
   $('role-team').textContent = `${selTeam}조`;
   const seats = (teams[selTeam] && teams[selTeam].seats) || {};
+  /* 배정된 조의 인원 (배정 안 했으면 0) */
+  const size = at ? Object.values(G.assign).filter(t => +t === at).length : 0;
   /* 3인 팀(M)과 4인 팀(D·W)은 함께 쓸 수 없음 */
   const why = r => seats[r] ? esc(seats[r].nick || seats[r].name)
     : r === 'M' && (seats.D || seats.W) ? '4인 팀으로 구성됨'
-    : (r === 'D' || r === 'W') && seats.M ? '3인 팀으로 구성됨' : '';
+    : (r === 'D' || r === 'W') && seats.M ? '3인 팀으로 구성됨'
+    : size === 3 && (r === 'D' || r === 'W') ? '우리 조는 3명' : size >= 4 && r === 'M' ? '우리 조는 4명' : '';
   if (selRole && why(selRole)) selRole = null;
   $('role-grid').innerHTML = ['R', 'D', 'W', 'F', 'M'].map(r => {
     const w = why(r);
@@ -690,6 +719,8 @@ async function joinSeat() {
   $('join-btn').disabled = true;
   try {
     if (mySeat(G && G.teams)) throw new Error('already');
+    const at = assignedTeam();
+    if (at !== undefined && at !== selTeam) throw new Error('not my team');
     const seats = (G.teams && G.teams[selTeam] && G.teams[selTeam].seats) || {};
     if ((selRole === 'M' && (seats.D || seats.W)) || ((selRole === 'D' || selRole === 'W') && seats.M)) throw new Error('mixed');
     await DB.create(`beergame/${user.code}/teams/${selTeam}`, obj);

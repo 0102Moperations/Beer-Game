@@ -215,6 +215,23 @@ details summary{cursor:pointer;font-size:14px;font-weight:700;}
       </div>
     </div>
 
+    <div class="card hidden" id="assign-card">
+      <details id="assign-box">
+        <summary>👥 조 편성 (명단 <span id="as-total">0</span>명 중 <span id="as-count">0</span>명 배정)</summary>
+        <p class="hint">조를 배정하면 학생은 로그인했을 때 자기 조와 팀원 이름만 보고, 조 안에서 역할만 고릅니다. 아무도 배정하지 않으면 학생이 조를 직접 고릅니다. 게임을 초기화해도 조 편성은 남습니다.</p>
+        <div class="controls" style="margin:8px 0 4px;">
+          <div class="f"><label>조 수</label><input type="number" id="as-teams" min="1" max="40" style="width:70px;"></div>
+          <button onclick="autoAssign()">명단을 무작위로 4명씩 배정</button>
+          <label style="display:inline-block;padding:9px 14px;border-radius:10px;background:var(--surface2);color:var(--text);font-size:13px;cursor:pointer;">CSV 불러오기 (이름, 조)<input type="file" accept=".csv,.txt,text/csv" style="display:none;" onchange="loadAssignCsv(this)"></label>
+          <button class="danger" onclick="clearAssign()">배정 모두 지우기</button>
+        </div>
+        <p class="hint">무작위 배정은 4명씩 나누고, 남는 인원은 3명 조로 맞춥니다(예: 70명 → 4명 16조 + 3명 2조). 아래 표에서 학생마다 조를 바꾸면 바로 저장됩니다. CSV는 '이름'과 '조'(또는 '팀') 열을 읽습니다. 조 칸에는 3 또는 3조처럼 쓰면 됩니다.</p>
+        <div id="as-summary" style="margin:10px 0;"></div>
+        <div id="as-table" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px;"></div>
+        <div class="msg" id="as-msg"></div>
+      </details>
+    </div>
+
     <div class="card hidden" id="roster-card">
       <details id="roster-box">
         <summary>📋 수강 명단 관리 (<span id="roster-count">0</span>명)</summary>
@@ -510,10 +527,10 @@ function pickClass() {
   if (unsub) unsub();
   if (rosterUnsub) rosterUnsub();
   G = null;
-  if (!code) { $('setup').classList.add('hidden'); $('running').classList.add('hidden'); $('roster-card').classList.add('hidden'); return; }
+  if (!code) { $('setup').classList.add('hidden'); $('running').classList.add('hidden'); $('roster-card').classList.add('hidden'); $('assign-card').classList.add('hidden'); return; }
   unsub = DB.listen(base(), v => { G = v; render(); });
-  $('roster-card').classList.remove('hidden');
-  rosterUnsub = DB.listen(`roster/${code}`, v => { roster = v && typeof v === 'object' ? Object.keys(v).filter(k => v[k] === true) : []; renderRoster(); });
+  $('roster-card').classList.remove('hidden'); $('assign-card').classList.remove('hidden');
+  rosterUnsub = DB.listen(`roster/${code}`, v => { roster = v && typeof v === 'object' ? Object.keys(v).filter(k => v[k] === true) : []; renderRoster(); renderAssign(); });
 }
 
 /* ══ 게임 만들기 ══ */
@@ -538,6 +555,7 @@ async function createGame() {
 
 /* ══ 렌더 ══ */
 function render() {
+  renderAssign();
   if (!G || !G.config) {
     $('running').classList.add('hidden'); $('setup').classList.remove('hidden'); fillSetup(); return;
   }
@@ -753,6 +771,94 @@ function compareHtml(rk) {
     <div style="color:#9fb6d3;font-size:13px;margin:-12px 0 18px;">두 그래프의 세로축 눈금은 같습니다. 점선이 고객 수요, 색 선이 각 역할의 주문입니다.</div>`;
 }
 
+/* ══ 조 편성: beergame/{수업코드}/assign/{이름} = 조 번호 ══ */
+const asMsg = (t, err) => { $('as-msg').textContent = t; $('as-msg').className = 'msg' + (err ? ' err' : ''); };
+const curAssign = () => (G && G.assign && typeof G.assign === 'object') ? G.assign : {};
+function teamCount() {
+  const a = Object.values(curAssign()).map(Number);
+  return Math.max(Number($('as-teams').value) || 0, cfg && G && G.config ? cfg.teams : 0, a.length ? Math.max(...a) : 0, 1);
+}
+function renderAssign() {
+  if (!code) return;
+  const A = curAssign(), N = teamCount();
+  if (!$('as-teams').value || document.activeElement !== $('as-teams')) $('as-teams').value = N;
+  const names = [...new Set([...roster, ...Object.keys(A)])].sort((a, b) => a.localeCompare(b, 'ko'));
+  $('as-total').textContent = roster.length;
+  $('as-count').textContent = Object.keys(A).length;
+  const by = {}; Object.entries(A).forEach(([n, t]) => (by[t] = by[t] || []).push(n));
+  const un = roster.filter(n => !A[n]);
+  let sum = Object.keys(by).sort((a, b) => a - b).map(t => {
+    const m = by[t].sort((a, b) => a.localeCompare(b, 'ko'));
+    const warn = m.length > 4 || m.length < 3;
+    return `<div style="font-size:13px;margin:3px 0;"><b>${t}조</b> <span class="${warn ? 'wait' : 'small'}">(${m.length}명${m.length === 3 ? ' · 3인 팀' : warn ? ' · 3~4명이 되게 조정해 주세요' : ''})</span> ${m.map(esc).join(', ')}</div>`;
+  }).join('');
+  if (Object.keys(A).length && un.length) sum = `<div class="warn" style="margin-bottom:8px;font-size:12px;">아직 조가 없는 학생 ${un.length}명: ${un.map(esc).join(', ')} — 이 학생들은 게임에 들어올 수 없습니다.</div>` + sum;
+  $('as-summary').innerHTML = sum || '<span class="small">아직 배정한 학생이 없습니다. 지금은 학생이 조를 직접 고릅니다.</span>';
+  const opts = t => `<option value="">미배정</option>` + Array.from({ length: N }, (_, i) => `<option value="${i + 1}"${+t === i + 1 ? ' selected' : ''}>${i + 1}조</option>`).join('');
+  const html = names.map(n => `<label style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text);background:var(--surface2);border-radius:8px;padding:5px 8px;">
+    <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(n)}${roster.includes(n) ? '' : ' <span class="small">(명단 밖)</span>'}</span>
+    <select style="min-width:0;padding:4px 6px;font-size:12px;" onchange="setAssign('${esc(n)}', this.value)">${opts(A[n])}</select></label>`).join('');
+  if ($('as-table').dataset.h !== html) { $('as-table').innerHTML = html; $('as-table').dataset.h = html; }
+}
+async function ensureTeams(n) {
+  if (G && G.config && cfg.teams < n) await DB.set(base() + '/config/teams', n);
+  if (!(G && G.config)) $('c-teams').value = Math.max(n, ...Object.values(curAssign()).map(Number), 1);   // 게임 만들기 전이면 조 수를 편성에 맞춤
+}
+async function setAssign(name, t) {
+  try {
+    if (t) { await DB.set(`${base()}/assign/${name}`, Number(t)); await ensureTeams(Number(t)); asMsg(`✅ ${name} → ${t}조`); }
+    else { await DB.remove(`${base()}/assign/${name}`); asMsg(`${name} 배정을 뺐습니다.`); }
+  } catch (e) { asMsg('저장하지 못했습니다. (' + e.message + ')', true); }
+}
+async function writeAssign(obj, label) {
+  const n = Object.keys(obj).length;
+  if (!n) { asMsg('배정할 학생이 없습니다.', true); return; }
+  if (Object.keys(curAssign()).length && !confirm(`지금 조 편성을 지우고 새로 ${label}할까요?`)) return;
+  try {
+    await DB.set(base() + '/assign', obj);
+    await ensureTeams(Math.max(...Object.values(obj)));
+    asMsg(`✅ ${n}명을 ${Math.max(...Object.values(obj))}개 조에 ${label}했습니다.`);
+    $('assign-box').open = true;
+  } catch (e) { asMsg('저장하지 못했습니다. (' + e.message + ')', true); }
+}
+function autoAssign() {
+  const names = roster.filter(n => n !== 'teacher');
+  if (names.length < 3) { asMsg('명단에 학생이 3명 이상 있어야 합니다.', true); return; }
+  const k = Math.ceil(names.length / 4), three = k * 4 - names.length;   // 4명 조와 3명 조로 나눔
+  const sh = [...names]; for (let i = sh.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [sh[i], sh[j]] = [sh[j], sh[i]]; }
+  const obj = {}; let p = 0;
+  for (let t = 1; t <= k; t++) { const size = t > k - three ? 3 : 4; for (let i = 0; i < size && p < sh.length; i++) obj[sh[p++]] = t; }
+  writeAssign(obj, '무작위 배정');
+}
+async function loadAssignCsv(inp) {
+  const f = inp.files && inp.files[0]; inp.value = '';
+  if (!f) return;
+  const buf = await f.arrayBuffer();
+  let text; try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { text = new TextDecoder('euc-kr').decode(buf); }
+  const rows = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim()).map(l => l.split(/[,\t;]/).map(x => x.replace(/"/g, '').trim()));
+  if (!rows.length) { asMsg('파일에 내용이 없습니다.', true); return; }
+  let ni = rows[0].findIndex(h => /^(이름|성명|name)$/i.test(h.replace(/\s+/g, '')));
+  let ti = rows[0].findIndex(h => /^(조|팀|team|group)$/i.test(h.replace(/\s+/g, '')));
+  let data = rows;
+  if (ni >= 0 && ti >= 0) data = rows.slice(1); else { ni = 0; ti = 1; }
+  const obj = {}, bad = [];
+  data.forEach(r => {
+    const n = (r[ni] || '').replace(/\s+/g, ''), t = parseInt(String(r[ti] || '').replace(/[^0-9]/g, ''), 10);
+    if (!n) return;
+    if (!t || t < 1 || t > 40) { bad.push(n); return; }
+    obj[n] = t;
+  });
+  const out = Object.keys(obj).filter(n => !roster.includes(n));
+  if (bad.length) asMsg(`조 번호를 읽지 못한 행: ${bad.join(', ')}`, true);
+  if (out.length && !confirm(`명단에 없는 이름이 있습니다: ${out.join(', ')}\n이 학생들은 로그인할 수 없습니다. 그래도 불러올까요?`)) return;
+  writeAssign(obj, 'CSV로 배정');
+}
+async function clearAssign() {
+  if (!Object.keys(curAssign()).length) return;
+  if (!confirm('조 편성을 모두 지울까요? 이후에는 학생이 조를 직접 고릅니다. 이미 자리를 고른 학생은 그대로입니다.')) return;
+  await DB.remove(base() + '/assign'); asMsg('조 편성을 지웠습니다.');
+}
+
 /* ══ 수강 명단 (김밥왕 게임과 같은 roster/{수업코드}) ══ */
 const BAD = /[.#$\[\]\/]/;
 const rMsg = (t, err) => { $('roster-msg').textContent = t; $('roster-msg').className = 'msg' + (err ? ' err' : ''); };
@@ -825,10 +931,10 @@ async function addTeams() {
   await DB.set(base() + '/config/teams', n);
 }
 async function resetGame() {
-  if (!confirm('이 수업의 Beer Game 기록(팀·주문·설정)을 모두 지웁니다. 되돌릴 수 없습니다. 계속할까요?')) return;
+  if (!confirm('이 수업의 Beer Game 기록(팀 자리·주문·설정)을 모두 지웁니다. 조 편성은 남습니다. 되돌릴 수 없습니다. 계속할까요?')) return;
   if (prompt('확인을 위해 "초기화"라고 입력해 주세요.') !== '초기화') return;
-  await DB.remove(base());
-  setMsg('초기화했습니다.');
+  await DB.update(base(), { config: null, teams: null });   // 조 편성(assign)은 남김
+  setMsg('초기화했습니다. 조 편성은 그대로 남아 있습니다.');
 }
 function exportCsv() {
   const head = ['조', '역할', '이름', '닉네임', '주차', '들어온물건', '가진재고', '받은주문', '보내야할양', '보낸물건', '못보낸주문', '남은재고', '주문한양', '비용(만원)'];
