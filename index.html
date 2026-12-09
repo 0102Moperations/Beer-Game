@@ -106,6 +106,23 @@ body{font-family:'Noto Sans KR','Malgun Gothic',sans-serif;background:var(--bg);
 .ord-row input{width:100%;min-width:0;padding:8px 6px;font-size:20px;font-weight:700;text-align:center;border:1px solid var(--border2);border-radius:8px;font-family:inherit;}
 .ord-row input:focus{outline:none;border-color:var(--navy);}
 .ord-row button{width:30px;height:38px;flex-shrink:0;border:1px solid var(--border2);background:#fff;border-radius:8px;font-size:16px;cursor:pointer;}
+.mstep{border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;margin-bottom:8px;background:var(--surface2);}
+.mstep.ok{background:#EEF7F1;border-color:rgba(42,157,92,.35);}
+.mstep.lock{opacity:.5;cursor:not-allowed;}
+.mstep .mh{font-size:13px;font-weight:700;margin-bottom:6px;display:flex;align-items:center;gap:6px;}
+.mstep .mh .st{margin-left:auto;font-size:12px;font-weight:500;}
+.mstep .given{font-size:13px;color:var(--text2);margin-bottom:8px;line-height:1.7;}
+.mstep .given b{color:var(--text);font-size:15px;}
+.mrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;}
+.mf{display:flex;align-items:center;gap:6px;font-size:13px;}
+.mf input{width:76px;padding:7px 6px;font-size:17px;font-weight:700;text-align:center;border:1px solid var(--border2);border-radius:8px;font-family:inherit;}
+.mf input.bad{border:2px solid var(--red);background:#FDF0F0;}
+.mf input.good{border:2px solid var(--green);background:#fff;}
+.mf input:disabled{background:#fff;color:var(--text);}
+.mchk{padding:7px 14px;border:none;border-radius:8px;background:var(--navy);color:#fff;font-size:13px;cursor:pointer;font-family:inherit;}
+.mmsg{font-size:12px;margin-top:6px;min-height:0;}
+.mmsg.err{color:var(--red);}
+.mmsg.hint{color:#7a5410;}
 .wk-cost{font-size:12px;color:var(--text2);margin-top:10px;}
 .wk-cost b{color:var(--text);}
 .bad{color:var(--red);font-weight:700;}
@@ -169,7 +186,8 @@ details.lg summary{cursor:pointer;font-size:13px;font-weight:500;color:var(--tex
     <div class="tb-title"><h1>OpsChain</h1><div class="tb-sub">Beer Game · 채찍 효과를 체험하라</div></div>
     <span class="badge">Module 2</span>
     <span class="demo-flag hidden" id="demo-flag">체험 모드</span>
-    <a href="../index.html" class="hub-link" id="hub-link">🏠 허브</a>
+    <span id="who-tag" style="margin-left:auto;font-size:11px;color:var(--text3);"></span>
+    <a href="../index.html" class="hub-link" id="hub-link" style="margin-left:8px;">🏠 허브</a>
   </div>
 
   <!-- ══ 로그인 ══ -->
@@ -192,6 +210,11 @@ details.lg summary{cursor:pointer;font-size:13px;font-weight:500;color:var(--tex
     <div class="waitbox" style="margin-top:20px;">
       <div class="t" id="nogame-t"><span class="spin">⏳</span> 아직 게임이 열리지 않았습니다</div>
       <div class="s" id="nogame-s">교수자가 게임을 만들면 이 화면이 자동으로 바뀝니다.</div>
+    </div>
+    <div class="card" style="text-align:center;font-size:13px;color:var(--text2);">
+      지금 들어온 수업: <b id="nogame-class" style="color:var(--text);"></b> · 이름: <b id="nogame-name" style="color:var(--text);"></b><br>
+      <span style="font-size:12px;">수업 코드가 다르면 게임이 보이지 않습니다.</span><br>
+      <button class="btn-s" style="margin-top:10px;" onclick="switchUser()">다른 수업 코드·이름으로 들어가기</button>
     </div>
   </div>
 
@@ -345,7 +368,8 @@ function normCfg0(c) {
     demand: toArr(c.demand),
     initInv: { R: +(ii.R ?? 8), D: +(ii.D ?? 8), W: +(ii.W ?? 8), M: +(ii.D ?? 8), F: +(ii.F ?? 12) },   // 3인 팀 M은 Distributor 시작 재고
     pipeline: +(c.pipeline ?? 4), orderDelay: Math.max(1, +(c.orderDelay ?? 1)), shipDelay: Math.max(1, +(c.shipDelay ?? 1)),
-    hold: +(c.hold ?? 5), back: +(c.back ?? 10), released: +(c.released ?? 0), teams: +(c.teams ?? 18)
+    hold: +(c.hold ?? 5), back: +(c.back ?? 10), released: +(c.released ?? 0), teams: +(c.teams ?? 18),
+    mode: c.mode === 'auto' ? 'auto' : 'manual'   // 기본은 직접 계산(manual). auto: ①~③ 자동 계산
   };
 }
 
@@ -550,8 +574,16 @@ async function doLogin() {
 }
 
 function enter() {
+  $('who-tag').textContent = `${user.className} · ${user.name}`;
   if (unsub) unsub();
   unsub = DB.listen(`beergame/${user.code}`, v => { G = v; render(); });
+}
+
+function switchUser() {
+  if (unsub) unsub(); unsub = null; G = null; lastKey = '';
+  $('in-code').value = DEMO ? 'demo' : ''; $('in-name').value = '';
+  $('login-msg').textContent = '';
+  show('s-login');
 }
 
 /* ══ 화면 분기 ══ */
@@ -565,7 +597,12 @@ function mySeat(teams) {
 }
 
 function render() {
-  if (!G || !G.config) { show('s-nogame'); return; }
+  if (!G || !G.config) {
+    $('nogame-t').innerHTML = '<span class="spin">⏳</span> 아직 게임이 열리지 않았습니다';
+    $('nogame-s').textContent = '교수자가 게임을 만들면 이 화면이 자동으로 바뀝니다.';
+    $('nogame-class').textContent = `${user.className} (${user.code})`; $('nogame-name').textContent = user.name;
+    show('s-nogame'); return;
+  }
   cfg = normCfg(G.config);
   const teams = G.teams || {};
   const seat = mySeat(teams);
@@ -643,7 +680,7 @@ function chainHtml(team, myRoles, week) {
 }
 function rulesHtml() {
   return `
-    <div class="ri">📦 <span>매주 <b>① 입고 확인 → ② 주문 확인 → ③ 출고 → ④ 발주</b> 순서로 진행합니다. ①~③은 자동으로 계산되고, 여러분은 <b>④ 발주량</b>만 정합니다.</span></div>
+    <div class="ri">📦 <span>매주 <b>① 입고 확인 → ② 주문 확인 → ③ 출고 → ④ 발주</b> 순서로 진행합니다. ${cfg.mode === 'manual' ? '①~③은 <b>직접 계산해 입력</b>하고, ④ 발주량을 정합니다. 계산이 틀리면 고친 뒤에야 다음 단계로 넘어갈 수 있습니다.' : '①~③은 자동으로 계산되고, 여러분은 <b>④ 발주량</b>만 정합니다.'}</span></div>
     <div class="ri">⏱️ <span>내가 낸 주문은 <b>${cfg.orderDelay}주 뒤</b> 위 단계에 도착하고, 위 단계가 보낸 물건은 다시 <b>${cfg.shipDelay}주 뒤</b>에 들어옵니다. 공장의 생산도 같은 시간이 걸립니다.</span></div>
     <div class="ri">📑 <span>받은 주문은 반드시 채워야 합니다. 재고가 모자라면 <b>밀린 주문</b>으로 남아 다음 주에 먼저 보냅니다.</span></div>
     <div class="ri">💰 <span>재고는 1개당 주 <b>${cfg.hold}만원</b>, 밀린 주문은 1개당 주 <b>${cfg.back}만원</b>의 비용이 듭니다. 팀 전체 비용이 낮을수록 순위가 높습니다.</span></div>
@@ -687,7 +724,7 @@ function renderPlay(seat, team, sim, teams) {
   $('play-chain').innerHTML = chainHtml(team, seat.roles, sim.open ? cur : null);
 
   const submitted = seat.roles.map(r => getOrder(team, r, cur) != null);
-  const key = [seat.t, seat.roles.join(''), cur, sim.open, submitted.join()].join('|');
+  const key = [seat.t, seat.roles.join(''), cur, sim.open, submitted.join(), cfg.mode].join('|');
   if (key !== lastKey) {
     lastKey = key;
     $('decide').innerHTML = decideHtml(seat, team, sim, submitted);
@@ -719,6 +756,7 @@ function decideHtml(seat, team, sim, submitted) {
     return `<div class="waitbox"><div class="t">✅ ${cur}주차 발주 완료</div>
       <div class="s">${mine}<br><span id="wait-list">${waitingWho(team, cur)}</span></div></div>`;
   }
+  if (cfg.mode === 'manual') return manualHtml(seat, sim);
   const panels = seat.roles.map(r => {
     const S = stageOf(sim, r), row = S.rows[cur - 1];
     const prev = S.rows[cur - 2];
@@ -751,6 +789,91 @@ function decideHtml(seat, team, sim, submitted) {
   }).join('');
   return panels + `<button class="btn-p" id="sub-btn" onclick="submitOrder()" style="margin-bottom:14px;">${cur}주차 ${seat.roles.length > 1 ? '두 단계 발주' : (seat.roles[0] === 'F' ? '생산 지시' : '발주')} 확정</button>`;
 }
+/* ══ 직접 계산 모드 ══
+   ① (2) 출고 전 재고  ② (4) 총 수요  ③ (5) 출고 · (6) 밀린 주문 · (7) 출고 후 재고  ④ (8) 발주
+   단계마다 [확인]을 눌러 맞아야 다음 단계가 열림. 정답은 보여 주지 않고, 두 번 틀리면 계산식을 알려 줌 */
+let MS = {};                       // { 'R|5': { v:{c2,c4,c5,c6,c7}, ok:[f,f,f], tries:[0,0,0], msg:['','',''] } }
+const MFIELDS = [['c2'], ['c4'], ['c5', 'c6', 'c7']];
+const MLABEL = { c2: '(2) 출고 전 재고', c4: '(4) 총 수요', c5: '(5) 출고', c6: '(6) 밀린 주문', c7: '(7) 출고 후 재고' };
+function mState(r, w) { const k = r + '|' + w; return MS[k] || (MS[k] = { v: {}, ok: [false, false, false], tries: [0, 0, 0], msg: ['', '', ''] }); }
+function mCtx() {
+  const seat = mySeat(G.teams), team = G.teams[seat.t], sim = simTeam(cfg, team);
+  return { seat, sim };
+}
+function manualHtml(seat, sim) {
+  const cur = sim.cur;
+  const panels = seat.roles.map(r => {
+    const S = stageOf(sim, r), row = S.rows[cur - 1], prev = S.rows[cur - 2];
+    const prevInv = prev ? prev.invA : cfg.initInv[r], prevBack = prev ? prev.back : 0;
+    const isR = r === 'R', isF = r === 'F';
+    const M = mState(r, cur);
+    const fld = (f, st) => {
+      const done = M.ok[st];
+      const cls = done ? 'good' : (M.msg[st] && M.msg[st].startsWith('❌') && M.bad && M.bad.includes(f)) ? 'bad' : '';
+      return `<label class="mf">${MLABEL[f]} <input type="number" inputmode="numeric" id="m-${r}-${f}" class="${cls}" value="${M.v[f] ?? ''}" ${done || !mOpen(M, st) ? 'disabled' : ''}
+        oninput="mState('${r}',${cur}).v['${f}']=this.value" onkeydown="if(event.key==='Enter')mCheck('${r}',${st})"> 개</label>`;
+    };
+    const box = (st, title, given, fields) => {
+      const open = mOpen(M, st), done = M.ok[st];
+      const status = done ? '<span class="st" style="color:var(--green)">✓ 맞았습니다</span>' : open ? '' : '<span class="st">🔒 앞 단계를 맞게 계산하면 열립니다</span>';
+      const msg = M.msg[st] ? `<div class="mmsg ${M.msg[st].startsWith('❌') ? 'err' : 'hint'}">${M.msg[st]}</div>` : '';
+      return `<div class="mstep${done ? ' ok' : open ? '' : ' lock'}" ${open ? '' : `onclick="mLocked()"`}>
+        <div class="mh">${title}${status}</div><div class="given">${given}</div>
+        <div class="mrow">${fields.map(f => fld(f, st)).join('')}${done || !open ? '' : `<button class="mchk" onclick="mCheck('${r}',${st})">확인</button>`}</div>${msg}</div>`;
+    };
+    const o = draft[r] ?? '';
+    const s4open = M.ok.every(Boolean);
+    return `<div class="dec">
+      <div class="dec-h"><span style="font-size:22px">${ROLE[r].icon}</span>${ROLE[r].en} <span style="font-weight:400;color:var(--text2);font-size:13px;">${ROLE[r].ko}</span>
+        <span class="tag" style="background:${ROLE[r].color};margin-left:auto;">${cur}주차</span></div>
+      ${box(0, `① ${isF ? '생산 완료 입고' : '입고 (물건 받기)'}`,
+        `이번 주 ${isF ? '생산되어 들어온' : '들어온'} 물건 (1): <b>${row.recv}개</b> &nbsp;·&nbsp; 지난주 출고 후 재고 (7): <b>${prevInv}개</b>`, ['c2'])}
+      ${box(1, `② ${isR ? '고객 수요 확인' : '주문 받기'}`,
+        `이번 주 ${isR ? '고객 수요' : '받은 주문'} (3): <b>${row.dem}개</b> &nbsp;·&nbsp; 지난주 밀린 주문 (6): <b>${prevBack}개</b>`, ['c4'])}
+      ${box(2, `③ 출고 (${isR ? '고객에게' : '아래 단계로'})`,
+        `재고가 있는 만큼 총 수요를 채워 보냅니다. 못 보낸 양은 밀린 주문으로 남습니다.`, ['c5', 'c6', 'c7'])}
+      <div class="mstep${s4open ? '' : ' lock'}" ${s4open ? '' : 'onclick="mLocked()"'}>
+        <div class="mh">④ ${isF ? '생산 지시' : '발주 (위 단계에 주문)'}${s4open ? '' : '<span class="st">🔒 ①~③을 맞게 계산하면 열립니다</span>'}</div>
+        ${s4open ? `<div class="given">이번 주 비용: 재고 ${row.invA}개 × ${cfg.hold} + 밀린 주문 ${row.back}개 × ${cfg.back} = <b>${man(row.cost)}</b></div>` : ''}
+        <div class="ord-row" style="max-width:220px;">
+          <button onclick="bump('${r}',-1)" ${s4open ? '' : 'disabled'}>−</button>
+          <input type="number" inputmode="numeric" min="0" max="999" id="ord-${r}" value="${o}" placeholder="?" ${s4open ? '' : 'disabled'} oninput="draft['${r}']=this.value" onkeydown="if(event.key==='Enter')submitOrder()">
+          <button onclick="bump('${r}',1)" ${s4open ? '' : 'disabled'}>+</button>
+        </div>
+        <div class="mmsg" style="color:var(--text2)">${isF ? `${cfg.orderDelay + cfg.shipDelay}주 뒤 완성` : `${cfg.orderDelay + cfg.shipDelay}주 뒤 도착 예상 (위 단계 재고가 있을 때)`}</div>
+      </div>
+    </div>`;
+  }).join('');
+  return panels + `<button class="btn-p" id="sub-btn" onclick="submitOrder()" style="margin-bottom:14px;">${cur}주차 ${seat.roles[0] === 'F' ? '생산 지시' : '발주'} 확정</button>`;
+}
+const mOpen = (M, st) => st === 0 || M.ok.slice(0, st).every(Boolean);
+function mLocked() { toast('⚠️ 앞 단계의 계산 오류를 먼저 고치고 진행하세요'); }
+function mCheck(r, st) {
+  const { seat, sim } = mCtx(); if (!sim.open) return;
+  const cur = sim.cur, M = mState(r, cur), row = stageOf(sim, r).rows[cur - 1];
+  const ans = { c2: row.invB, c4: row.tot, c5: row.ship, c6: row.back, c7: row.invA };
+  const fs = MFIELDS[st];
+  fs.forEach(f => { const el = $(`m-${r}-${f}`); if (el) M.v[f] = el.value; });
+  if (fs.some(f => M.v[f] === '' || M.v[f] == null)) { M.msg[st] = '❌ 빈칸을 모두 채워 주세요.'; M.bad = fs.filter(f => M.v[f] === '' || M.v[f] == null); return mRedraw(seat, sim); }
+  const bad = fs.filter(f => Number(M.v[f]) !== ans[f]);
+  if (!bad.length) { M.ok[st] = true; M.msg[st] = ''; M.bad = []; mRedraw(seat, sim); const nx = document.querySelector('#decide input:not(:disabled)'); if (nx) nx.focus(); return; }
+  M.tries[st]++; M.bad = bad;
+  const hints = {
+    c2: '(2) 출고 전 재고 = (1) 입고 + 지난주 (7) 출고 후 재고',
+    c4: '(4) 총 수요 = (3) 이번 주 주문 + 지난주 (6) 밀린 주문',
+    c5: '(5) 출고 = (2)와 (4) 중 작은 값',
+    c6: '(6) 밀린 주문 = (4) − (5)',
+    c7: '(7) 출고 후 재고 = (2) − (5)'
+  };
+  M.msg[st] = `❌ ${bad.map(f => MLABEL[f]).join(', ')} 계산이 맞지 않습니다. 고친 뒤 다시 확인을 누르세요.`
+    + (M.tries[st] >= 2 ? `<br>💡 ${bad.map(f => hints[f]).join(' / ')}` : '');
+  mRedraw(seat, sim);
+}
+function mRedraw(seat, sim) {
+  const team = G.teams[seat.t];
+  $('decide').innerHTML = decideHtml(seat, team, sim, seat.roles.map(r => getOrder(team, r, sim.cur) != null));
+}
+
 function bump(r, d) {
   const el = $('ord-' + r); const v = Math.max(0, Math.min(999, (parseInt(el.value) || 0) + d));
   el.value = v; draft[r] = String(v);
@@ -760,6 +883,10 @@ async function submitOrder() {
   const seat = mySeat(G.teams); if (!seat) return;
   const team = G.teams[seat.t], sim = simTeam(cfg, team);
   if (!sim.open) return;
+  if (cfg.mode === 'manual') {
+    const notYet = seat.roles.filter(r => !mState(r, sim.cur).ok.every(Boolean));
+    if (notYet.length) { alert('①~③ 계산에 아직 틀린 곳이 있습니다. 계산을 맞게 고친 뒤에 발주할 수 있습니다.'); return; }
+  }
   const obj = {};
   for (const r of seat.roles) {
     const raw = ($('ord-' + r) || {}).value;
@@ -812,7 +939,7 @@ function ledgerHtml(r, sim, titled) {
   const rows = stageOf(sim, r).rows;
   const isR = r === 'R', isF = r === 'F';
   let sum = 0;
-  const body = rows.map(x => {
+  const body = rows.filter(x => !(cfg.mode === 'manual' && x.order == null)).map(x => {
     const fin = x.order != null;
     if (x.w <= sim.done) sum += x.cost;
     return `<tr class="${fin ? '' : 'cur'}"><td>${x.w}</td><td>${x.recv}</td><td>${x.invB}</td><td>${x.dem}</td><td>${x.tot}</td><td>${x.ship}</td>
