@@ -289,7 +289,7 @@ details.lg summary{cursor:pointer;font-size:13px;font-weight:500;color:var(--tex
       <table class="sd-table" id="f-sd"></table>
     </div>
     <div class="card">
-      <div class="card-title">📦 순재고 (재고 − 밀린 주문)</div>
+      <div class="card-title">📦 남은 재고 − 못 보낸 주문 (0보다 아래면 물건이 모자랐다는 뜻)</div>
       <div id="f-inv"></div>
     </div>
     <div class="card">
@@ -671,7 +671,7 @@ function chainHtml(team, myRoles, week) {
     const s = team.seats && team.seats[r];
     const me = myRoles.includes(r);
     let stt = '';
-    if (week != null) stt = getOrder(team, r, week) != null ? '<span style="color:var(--green)">✓ 발주 완료</span>' : '<span style="color:var(--text3)">⏳ 결정 중</span>';
+    if (week != null) stt = getOrder(team, r, week) != null ? '<span style="color:var(--green)">✓ 주문 완료</span>' : '<span style="color:var(--text3)">⏳ 결정 중</span>';
     return `<div class="ch-node${me ? ' me' : ''}"><div class="ic">${ROLE[r].icon}</div><div class="en">${ROLE[r].en}</div>
       <div class="nm">${s ? esc(s.nick || s.name) + (me ? ' (나)' : '') : '<span style="color:var(--red)">비어 있음</span>'}</div>${stt ? `<div class="stt">${stt}</div>` : ''}</div>`;
   };
@@ -680,10 +680,10 @@ function chainHtml(team, myRoles, week) {
 }
 function rulesHtml() {
   return `
-    <div class="ri">📦 <span>매주 <b>① 입고 확인 → ② 주문 확인 → ③ 출고 → ④ 발주</b> 순서로 진행합니다. ${cfg.mode === 'manual' ? '①~③은 <b>직접 계산해 입력</b>하고, ④ 발주량을 정합니다. 계산이 틀리면 고친 뒤에야 다음 단계로 넘어갈 수 있습니다.' : '①~③은 자동으로 계산되고, 여러분은 <b>④ 발주량</b>만 정합니다.'}</span></div>
-    <div class="ri">⏱️ <span>내가 낸 주문은 <b>${cfg.orderDelay}주 뒤</b> 위 단계에 도착하고, 위 단계가 보낸 물건은 다시 <b>${cfg.shipDelay}주 뒤</b>에 들어옵니다. 공장의 생산도 같은 시간이 걸립니다.</span></div>
-    <div class="ri">📑 <span>받은 주문은 반드시 채워야 합니다. 재고가 모자라면 <b>밀린 주문</b>으로 남아 다음 주에 먼저 보냅니다.</span></div>
-    <div class="ri">💰 <span>재고는 1개당 주 <b>${cfg.hold}만원</b>, 밀린 주문은 1개당 주 <b>${cfg.back}만원</b>의 비용이 듭니다. 팀 전체 비용이 낮을수록 순위가 높습니다.</span></div>
+    <div class="ri">📦 <span>매주 <b>① 물건 받기 → ② 주문 받기 → ③ 물건 보내기 → ④ 주문하기</b> 순서로 진행합니다. ${cfg.mode === 'manual' ? '①~③은 <b>직접 계산해 입력</b>하고, ④에서 위 단계에 주문할 양을 정합니다. 계산이 틀리면 고친 뒤에야 다음 단계로 넘어갈 수 있습니다.' : '①~③은 자동으로 계산되고, 여러분은 <b>④ 주문할 양</b>만 정합니다.'}</span></div>
+    <div class="ri">⏱️ <span>매주 한 번 주문합니다. 내 주문은 <b>${cfg.orderDelay}주 뒤</b> 위 단계에 도착하고, 위 단계가 보낸 물건은 다시 <b>${cfg.shipDelay}주 뒤</b>에 들어옵니다. 그래서 주문한 물건은 보통 <b>${cfg.orderDelay + cfg.shipDelay}주 뒤</b>에 받습니다. 공장의 생산도 ${cfg.orderDelay + cfg.shipDelay}주 걸립니다.</span></div>
+    <div class="ri">📑 <span>받은 주문은 가진 재고만큼 보냅니다. 재고가 모자라 못 보낸 주문은 <b>다음 주로 넘어가</b> 다음 주에 함께 보내야 합니다.</span></div>
+    <div class="ri">💰 <span>남은 재고는 1개당 주 <b>${cfg.hold}만원</b>, 못 보낸 주문은 1개당 주 <b>${cfg.back}만원</b>의 비용이 듭니다. 팀 전체 비용이 낮을수록 순위가 높습니다.</span></div>
     <div class="ri">🤐 <span>팀원끼리 수요나 재고를 이야기할 수 없습니다. 오가는 정보는 <b>주문량</b>뿐입니다. 고객 수요는 Retailer만 봅니다.</span></div>
     <div class="ri">🏁 <span>시작 재고는 Retailer·Distributor·Wholesaler ${cfg.initInv.R}·${cfg.initInv.D}·${cfg.initInv.W}개, Factory ${cfg.initInv.F}개입니다. 게임이 몇 주차에 끝날지는 교수자가 정합니다.</span></div>`;
 }
@@ -753,7 +753,7 @@ function decideHtml(seat, team, sim, submitted) {
   }
   if (submitted.every(Boolean)) {
     const mine = seat.roles.map(r => `${ROLE[r].en} <b>${getOrder(team, r, cur)}개</b>`).join(' · ');
-    return `<div class="waitbox"><div class="t">✅ ${cur}주차 발주 완료</div>
+    return `<div class="waitbox"><div class="t">✅ ${cur}주차 주문 완료</div>
       <div class="s">${mine}<br><span id="wait-list">${waitingWho(team, cur)}</span></div></div>`;
   }
   if (cfg.mode === 'manual') return manualHtml(seat, sim);
@@ -767,34 +767,34 @@ function decideHtml(seat, team, sim, submitted) {
       <div class="dec-h"><span style="font-size:22px">${ROLE[r].icon}</span>${ROLE[r].en} <span style="font-weight:400;color:var(--text2);font-size:13px;">${ROLE[r].ko}</span>
         <span class="tag" style="background:${ROLE[r].color};margin-left:auto;">${cur}주차</span></div>
       <div class="steps">
-        <div class="step"><div class="no">① ${isF ? '생산 완료 입고' : '입고 (물건 받기)'}</div>
+        <div class="step"><div class="no">① ${isF ? '완성된 물건 받기' : '물건 받기'}</div>
           <div class="big">${row.recv}<small>개</small></div>
-          <div class="sub">지난주 재고 ${prevInv} + 입고 ${row.recv}<br>= 출고 전 재고 <b>${row.invB}개</b></div></div>
-        <div class="step"><div class="no">② ${isR ? '고객 수요 확인' : '주문 받기'}</div>
+          <div class="sub">지난주 남은 재고 ${prevInv} + 들어온 물건 ${row.recv}<br>= 지금 가진 재고 <b>${row.invB}개</b></div></div>
+        <div class="step"><div class="no">② ${isR ? '고객 주문 받기' : '주문 받기'}</div>
           <div class="big">${row.dem}<small>개</small></div>
-          <div class="sub">${prevBack ? `<span class="bad">밀린 주문 ${prevBack}개</span> 포함<br>` : '밀린 주문 없음<br>'}총 수요 <b>${row.tot}개</b></div></div>
-        <div class="step"><div class="no">③ 출고 (${isR ? '고객에게' : '아래 단계로'})</div>
+          <div class="sub">${prevBack ? `<span class="bad">지난주 못 보낸 주문 ${prevBack}개</span> 포함<br>` : '지난주 못 보낸 주문 없음<br>'}보내야 할 양 <b>${row.tot}개</b></div></div>
+        <div class="step"><div class="no">③ 물건 보내기 (${isR ? '고객에게' : '아래 단계로'})</div>
           <div class="big">${row.ship}<small>개</small></div>
-          <div class="sub">남은 재고 <b>${row.invA}개</b><br>${row.back ? `<span class="bad">밀린 주문 ${row.back}개</span>` : '밀린 주문 0개'}</div></div>
-        <div class="step order"><div class="no">④ ${isF ? '생산 지시' : '발주 (위 단계에 주문)'}</div>
+          <div class="sub">남은 재고 <b>${row.invA}개</b><br>${row.back ? `<span class="bad">못 보낸 주문 ${row.back}개</span>` : '못 보낸 주문 0개'}</div></div>
+        <div class="step order"><div class="no">④ ${isF ? '생산하기' : '주문하기 (위 단계에)'}</div>
           <div class="ord-row">
             <button onclick="bump('${r}',-1)">−</button>
             <input type="number" inputmode="numeric" min="0" max="999" id="ord-${r}" value="${v}" placeholder="?" oninput="draft['${r}']=this.value" onkeydown="if(event.key==='Enter')submitOrder()">
             <button onclick="bump('${r}',1)">+</button>
           </div>
-          <div class="sub">${isF ? `${cfg.orderDelay + cfg.shipDelay}주 뒤 완성` : `${cfg.orderDelay + cfg.shipDelay}주 뒤 도착 예상 (위 단계 재고가 있을 때)`}</div></div>
+          <div class="sub">${isF ? `${cfg.orderDelay + cfg.shipDelay}주 뒤에 완성돼요` : `보통 ${cfg.orderDelay + cfg.shipDelay}주 뒤에 들어와요`}</div></div>
       </div>
-      <div class="wk-cost">이번 주 비용: 재고 ${row.invA}개 × ${cfg.hold} + 밀린 주문 ${row.back}개 × ${cfg.back} = <b>${man(row.cost)}</b></div>
+      <div class="wk-cost">이번 주 비용: 남은 재고 ${row.invA}개 × ${cfg.hold} + 못 보낸 주문 ${row.back}개 × ${cfg.back} = <b>${man(row.cost)}</b></div>
     </div>`;
   }).join('');
-  return panels + `<button class="btn-p" id="sub-btn" onclick="submitOrder()" style="margin-bottom:14px;">${cur}주차 ${seat.roles.length > 1 ? '두 단계 발주' : (seat.roles[0] === 'F' ? '생산 지시' : '발주')} 확정</button>`;
+  return panels + `<button class="btn-p" id="sub-btn" onclick="submitOrder()" style="margin-bottom:14px;">${cur}주차 ${seat.roles[0] === 'F' ? '생산' : '주문'} 확정</button>`;
 }
 /* ══ 직접 계산 모드 ══
-   ① (2) 출고 전 재고  ② (4) 총 수요  ③ (5) 출고 · (6) 밀린 주문 · (7) 출고 후 재고  ④ (8) 발주
+   ① 지금 가진 재고  ② 보내야 할 양  ③ 보낸 물건 · 못 보낸 주문 · 남은 재고  ④ 주문할 양
    단계마다 [확인]을 눌러 맞아야 다음 단계가 열림. 정답은 보여 주지 않고, 두 번 틀리면 계산식을 알려 줌 */
 let MS = {};                       // { 'R|5': { v:{c2,c4,c5,c6,c7}, ok:[f,f,f], tries:[0,0,0], msg:['','',''] } }
 const MFIELDS = [['c2'], ['c4'], ['c5', 'c6', 'c7']];
-const MLABEL = { c2: '(2) 출고 전 재고', c4: '(4) 총 수요', c5: '(5) 출고', c6: '(6) 밀린 주문', c7: '(7) 출고 후 재고' };
+const MLABEL = { c2: '지금 가진 재고', c4: '보내야 할 양', c5: '보낸 물건', c6: '못 보낸 주문', c7: '남은 재고' };
 function mState(r, w) { const k = r + '|' + w; return MS[k] || (MS[k] = { v: {}, ok: [false, false, false], tries: [0, 0, 0], msg: ['', '', ''] }); }
 function mCtx() {
   const seat = mySeat(G.teams), team = G.teams[seat.t], sim = simTeam(cfg, team);
@@ -826,25 +826,25 @@ function manualHtml(seat, sim) {
     return `<div class="dec">
       <div class="dec-h"><span style="font-size:22px">${ROLE[r].icon}</span>${ROLE[r].en} <span style="font-weight:400;color:var(--text2);font-size:13px;">${ROLE[r].ko}</span>
         <span class="tag" style="background:${ROLE[r].color};margin-left:auto;">${cur}주차</span></div>
-      ${box(0, `① ${isF ? '생산 완료 입고' : '입고 (물건 받기)'}`,
-        `이번 주 ${isF ? '생산되어 들어온' : '들어온'} 물건 (1): <b>${row.recv}개</b> &nbsp;·&nbsp; 지난주 출고 후 재고 (7): <b>${prevInv}개</b>`, ['c2'])}
-      ${box(1, `② ${isR ? '고객 수요 확인' : '주문 받기'}`,
-        `이번 주 ${isR ? '고객 수요' : '받은 주문'} (3): <b>${row.dem}개</b> &nbsp;·&nbsp; 지난주 밀린 주문 (6): <b>${prevBack}개</b>`, ['c4'])}
-      ${box(2, `③ 출고 (${isR ? '고객에게' : '아래 단계로'})`,
-        `재고가 있는 만큼 총 수요를 채워 보냅니다. 못 보낸 양은 밀린 주문으로 남습니다.`, ['c5', 'c6', 'c7'])}
+      ${box(0, `① ${isF ? '완성된 물건 받기' : '물건 받기'}`,
+        `이번 주 ${isF ? '완성된' : '들어온'} 물건: <b>${row.recv}개</b> &nbsp;·&nbsp; 지난주 남은 재고: <b>${prevInv}개</b>`, ['c2'])}
+      ${box(1, `② ${isR ? '고객 주문 받기' : '주문 받기'}`,
+        `이번 주 ${isR ? '고객 주문' : '받은 주문'}: <b>${row.dem}개</b> &nbsp;·&nbsp; 지난주 못 보낸 주문: <b>${prevBack}개</b>`, ['c4'])}
+      ${box(2, `③ 물건 보내기 (${isR ? '고객에게' : '아래 단계로'})`,
+        `가진 재고만큼 보냅니다. 못 보낸 만큼은 다음 주로 넘어갑니다.`, ['c5', 'c6', 'c7'])}
       <div class="mstep${s4open ? '' : ' lock'}" ${s4open ? '' : 'onclick="mLocked()"'}>
-        <div class="mh">④ ${isF ? '생산 지시' : '발주 (위 단계에 주문)'}${s4open ? '' : '<span class="st">🔒 ①~③을 맞게 계산하면 열립니다</span>'}</div>
-        ${s4open ? `<div class="given">이번 주 비용: 재고 ${row.invA}개 × ${cfg.hold} + 밀린 주문 ${row.back}개 × ${cfg.back} = <b>${man(row.cost)}</b></div>` : ''}
+        <div class="mh">④ ${isF ? '생산하기' : '주문하기 (위 단계에)'}${s4open ? '' : '<span class="st">🔒 ①~③을 맞게 계산하면 열립니다</span>'}</div>
+        ${s4open ? `<div class="given">이번 주 비용: 남은 재고 ${row.invA}개 × ${cfg.hold} + 못 보낸 주문 ${row.back}개 × ${cfg.back} = <b>${man(row.cost)}</b></div>` : ''}
         <div class="ord-row" style="max-width:220px;">
           <button onclick="bump('${r}',-1)" ${s4open ? '' : 'disabled'}>−</button>
           <input type="number" inputmode="numeric" min="0" max="999" id="ord-${r}" value="${o}" placeholder="?" ${s4open ? '' : 'disabled'} oninput="draft['${r}']=this.value" onkeydown="if(event.key==='Enter')submitOrder()">
           <button onclick="bump('${r}',1)" ${s4open ? '' : 'disabled'}>+</button>
         </div>
-        <div class="mmsg" style="color:var(--text2)">${isF ? `${cfg.orderDelay + cfg.shipDelay}주 뒤 완성` : `${cfg.orderDelay + cfg.shipDelay}주 뒤 도착 예상 (위 단계 재고가 있을 때)`}</div>
+        <div class="mmsg" style="color:var(--text2)">${isF ? `${cfg.orderDelay + cfg.shipDelay}주 뒤에 완성돼요` : `보통 ${cfg.orderDelay + cfg.shipDelay}주 뒤에 들어와요`}</div>
       </div>
     </div>`;
   }).join('');
-  return panels + `<button class="btn-p" id="sub-btn" onclick="submitOrder()" style="margin-bottom:14px;">${cur}주차 ${seat.roles[0] === 'F' ? '생산 지시' : '발주'} 확정</button>`;
+  return panels + `<button class="btn-p" id="sub-btn" onclick="submitOrder()" style="margin-bottom:14px;">${cur}주차 ${seat.roles[0] === 'F' ? '생산' : '주문'} 확정</button>`;
 }
 const mOpen = (M, st) => st === 0 || M.ok.slice(0, st).every(Boolean);
 function mLocked() { toast('⚠️ 앞 단계의 계산 오류를 먼저 고치고 진행하세요'); }
@@ -859,11 +859,11 @@ function mCheck(r, st) {
   if (!bad.length) { M.ok[st] = true; M.msg[st] = ''; M.bad = []; mRedraw(seat, sim); const nx = document.querySelector('#decide input:not(:disabled)'); if (nx) nx.focus(); return; }
   M.tries[st]++; M.bad = bad;
   const hints = {
-    c2: '(2) 출고 전 재고 = (1) 입고 + 지난주 (7) 출고 후 재고',
-    c4: '(4) 총 수요 = (3) 이번 주 주문 + 지난주 (6) 밀린 주문',
-    c5: '(5) 출고 = (2)와 (4) 중 작은 값',
-    c6: '(6) 밀린 주문 = (4) − (5)',
-    c7: '(7) 출고 후 재고 = (2) − (5)'
+    c2: '지금 가진 재고 = 들어온 물건 + 지난주 남은 재고',
+    c4: '보내야 할 양 = 이번 주 주문 + 지난주 못 보낸 주문',
+    c5: '보낸 물건 = 지금 가진 재고와 보내야 할 양 중 작은 값',
+    c6: '못 보낸 주문 = 보내야 할 양 − 보낸 물건',
+    c7: '남은 재고 = 지금 가진 재고 − 보낸 물건'
   };
   M.msg[st] = `❌ ${bad.map(f => MLABEL[f]).join(', ')} 계산이 맞지 않습니다. 고친 뒤 다시 확인을 누르세요.`
     + (M.tries[st] >= 2 ? `<br>💡 ${bad.map(f => hints[f]).join(' / ')}` : '');
@@ -885,14 +885,14 @@ async function submitOrder() {
   if (!sim.open) return;
   if (cfg.mode === 'manual') {
     const notYet = seat.roles.filter(r => !mState(r, sim.cur).ok.every(Boolean));
-    if (notYet.length) { alert('①~③ 계산에 아직 틀린 곳이 있습니다. 계산을 맞게 고친 뒤에 발주할 수 있습니다.'); return; }
+    if (notYet.length) { alert('①~③ 계산에 아직 틀린 곳이 있습니다. 계산을 맞게 고친 뒤에 주문할 수 있습니다.'); return; }
   }
   const obj = {};
   for (const r of seat.roles) {
     const raw = ($('ord-' + r) || {}).value;
     const n = Number(raw);
     if (raw === '' || raw == null || !Number.isInteger(n) || n < 0 || n > 999) {
-      alert(`${ROLE[r].en}의 발주량을 0~999 사이 정수로 입력해 주세요.`); return;
+      alert(`${r === 'F' ? '생산할 양' : '주문할 양'}을 0~999 사이 정수로 입력해 주세요.`); return;
     }
     if (getOrder(team, r, sim.cur) == null) obj[`orders/${r}/${sim.cur}`] = n;
   }
@@ -946,8 +946,8 @@ function ledgerHtml(r, sim, titled) {
       <td class="${x.back ? 'bk' : ''}">${x.back}</td><td>${x.invA}</td><td class="o">${fin ? x.order : '—'}</td><td>${fin ? x.cost : '-'}</td></tr>`;
   }).join('');
   return `${titled ? `<div style="font-weight:700;font-size:13px;margin:6px 0;">${roleLabel(r)}</div>` : ''}<div class="ledger"><table>
-    <thead><tr><th>주차</th><th>(1)<br>${isF ? '생산 입고' : '입고'}</th><th>(2)<br>출고 전 재고</th><th>(3)<br>${isR ? '고객 수요' : '주문'}</th><th>(4)<br>총 수요</th>
-      <th>(5)<br>출고</th><th>(6)<br>밀린 주문</th><th>(7)<br>출고 후 재고</th><th>(8)<br>${isF ? '생산 지시' : '발주'}</th><th>비용<br>(만원)</th></tr></thead>
+    <thead><tr><th>주차</th><th>${isF ? '완성된<br>물건' : '들어온<br>물건'}</th><th>지금 가진<br>재고</th><th>${isR ? '고객<br>주문' : '받은<br>주문'}</th><th>보내야<br>할 양</th>
+      <th>보낸<br>물건</th><th>못 보낸<br>주문</th><th>남은<br>재고</th><th>${isF ? '생산한<br>양' : '주문한<br>양'}</th><th>비용<br>(만원)</th></tr></thead>
     <tbody><tr><td>0</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>${cfg.initInv[r]}</td><td>-</td><td>-</td></tr>${body}
     <tr class="sum"><td>합계</td><td colspan="8"></td><td>${sum}</td></tr></tbody></table></div>`;
 }
@@ -974,7 +974,7 @@ function renderFinal(seat, team, sim, teams) {
     }).join('');
   const sdF = stdev(stageOf(sim, 'F').rows.slice(0, sim.done).map(x => x.order));
   $('f-learn').innerHTML = `
-    <b>① 수요는 잔잔했는데 주문은 출렁였습니다.</b> 고객 수요의 표준편차는 ${base.toFixed(1)}개였지만, 우리 팀 공장의 생산 지시는 ${sdF.toFixed(1)}개였습니다. 위 단계로 갈수록 변동이 커지는 현상을 <b>채찍 효과(bullwhip effect)</b>라고 합니다.<br><br>
+    <b>① 수요는 잔잔했는데 주문은 출렁였습니다.</b> 고객 수요의 표준편차는 ${base.toFixed(1)}개였지만, 우리 팀 공장의 생산량은 ${sdF.toFixed(1)}개였습니다. 위 단계로 갈수록 변동이 커지는 현상을 <b>채찍 효과(bullwhip effect)</b>라고 합니다.<br><br>
     <b>② 누가 잘못해서가 아니라 구조 때문입니다.</b> 주문과 배송에 시간이 걸리고, 각자 바로 아래 단계의 주문만 보고 판단합니다. 물건이 모자라면 더 많이 주문하고, 이미 주문해 두고 아직 받지 못한 물량은 잊기 쉽습니다. 그 결과 나중에 물건이 한꺼번에 몰려 재고가 쌓입니다.<br><br>
     <b>③ 줄이는 방법이 있습니다.</b> 고객 수요(POS) 정보를 공급망 전체가 함께 보고, 리드타임을 줄이고, 주문할 때 오고 있는 물량까지 계산하면 출렁임이 줄어듭니다. 실제 기업들이 정보 공유와 공급자 재고 관리(VMI)를 도입한 이유입니다.`;
   $('f-ledger').innerHTML = seat.roles.map(r => ledgerHtml(r, sim, seat.roles.length > 1)).join('');

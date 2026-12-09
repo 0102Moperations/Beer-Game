@@ -125,6 +125,9 @@ details summary{cursor:pointer;font-size:14px;font-weight:700;}
     <div class="card hidden" id="setup">
       <h2>🛠️ 게임 만들기</h2>
       <div class="form-grid">
+        <div class="field" style="grid-column:span 2;"><label>진행 방식</label><select id="c-mode" style="min-width:0;">
+          <option value="manual" selected>직접 계산 — 학생이 ①~③을 계산해 입력하고 ④ 주문</option>
+          <option value="auto">자동 계산 — ①~③은 자동, 학생은 ④ 주문만</option></select></div>
         <div class="field"><label>팀 수</label><input type="number" id="c-teams" min="1" max="40" value="18"></div>
         <div class="field"><label>시작 재고 · Retailer</label><input type="number" id="c-R" min="0" value="8"></div>
         <div class="field"><label>시작 재고 · Distributor</label><input type="number" id="c-D" min="0" value="8"></div>
@@ -134,11 +137,11 @@ details summary{cursor:pointer;font-size:14px;font-weight:700;}
         <div class="field"><label>주문 도착 지연 (주)</label><input type="number" id="c-Lo" min="1" max="3" value="1"></div>
         <div class="field"><label>배송·생산 지연 (주)</label><input type="number" id="c-Ls" min="1" max="3" value="1"></div>
         <div class="field"><label>재고 비용 (만원/개·주)</label><input type="number" id="c-h" min="0" value="5"></div>
-        <div class="field"><label>밀린 주문 비용 (만원/개·주)</label><input type="number" id="c-b" min="0" value="10"></div>
+        <div class="field"><label>못 보낸 주문 비용 (만원/개·주)</label><input type="number" id="c-b" min="0" value="10"></div>
       </div>
       <div class="field"><label>주차별 고객 수요 (쉼표·띄어쓰기·줄바꿈으로 구분, 개수 = 진행 주 수)</label><textarea id="c-demand"></textarea></div>
       <button onclick="createGame()">게임 만들기</button>
-      <p class="hint">시작 재고 기본값은 엑셀 장부(factory 시트 12개, 나머지 8개)를 따랐습니다. 3인 팀의 Distributor + Wholesaler는 Distributor 시작 재고를 씁니다. 이미 오고 있는 물량은 1주차에 들어오는 입고량과 위 단계가 처음 받는 주문량입니다.</p>
+      <p class="hint">시작 재고 기본값은 엑셀 장부(factory 시트 12개, 나머지 8개)를 따랐습니다. 3인 팀의 Distributor + Wholesaler는 Distributor 시작 재고를 씁니다. 이미 오고 있는 물량은 1주차에 들어오는 물건과 위 단계가 처음 받는 주문의 양입니다.</p>
     </div>
 
     <!-- 진행 -->
@@ -158,6 +161,8 @@ details summary{cursor:pointer;font-size:14px;font-weight:700;}
               <button class="sec" id="btn-back" onclick="release(-1)">↩ 한 주 되돌리기</button>
               <button class="sec" onclick="openPresent()">📺 발표 화면</button>
             </div>
+            <div style="margin-top:12px;font-size:13px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">진행 방식: <b id="mode-now"></b>
+              <button class="sec mini" id="btn-mode" onclick="switchMode()" style="padding:5px 10px;font-size:12px;"></button></div>
             <div class="dstrip" id="dstrip"></div>
             <p class="hint">숫자는 그 주의 고객 수요입니다(교수자만 봅니다). 주차를 공개해야 학생들이 그 주를 진행할 수 있습니다. 노란 테두리가 다음에 공개할 주입니다. 학생 화면에는 전체 주 수가 보이지 않으니, 언제든 <b>게임 종료</b>로 끝낼 수 있습니다.</p>
           </div>
@@ -167,13 +172,13 @@ details summary{cursor:pointer;font-size:14px;font-weight:700;}
       <div class="stats" id="stats"></div>
 
       <div class="card tbl-wrap">
-        <h2>👥 팀 현황 <span class="small" style="font-weight:400;">✓ 이번 주 발주 완료 · ⏳ 결정 중 · 순위는 주당 평균 비용</span>
+        <h2>👥 팀 현황 <span class="small" style="font-weight:400;">✓ 이번 주 주문 완료 · ⏳ 결정 중 · 순위는 주당 평균 비용</span>
           <label style="margin-left:auto;display:flex;align-items:center;gap:5px;font-size:12px;"><input type="checkbox" id="bot-auto" checked onchange="render()"> 봇 자동 진행</label></h2>
         <table>
           <thead><tr><th>순위</th><th>조</th><th>🏪 Retailer</th><th>🚚 Distributor</th><th>🏬 Wholesaler</th><th>🏭 Factory</th><th class="num">진행</th><th class="num">누적 비용</th><th class="num">주당 평균</th><th></th></tr></thead>
           <tbody id="tbody"></tbody>
         </table>
-        <p class="hint">빈 자리는 <b>봇</b>으로 채울 수 있습니다. 봇은 이 화면이 열려 있는 동안 자동으로 발주합니다. 학생 이름 옆 ×를 누르면 자리를 비웁니다(기록은 남고, 다른 학생이 이어서 맡을 수 있습니다).</p>
+        <p class="hint">빈 자리는 <b>봇</b>으로 채울 수 있습니다. 봇은 이 화면이 열려 있는 동안 자동으로 주문합니다. 학생 이름 옆 ×를 누르면 자리를 비웁니다(기록은 남고, 다른 학생이 이어서 맡을 수 있습니다).</p>
       </div>
 
       <div class="grid2">
@@ -185,7 +190,7 @@ details summary{cursor:pointer;font-size:14px;font-weight:700;}
         <div class="card">
           <h2>🐂 반 전체 채찍 효과 <span class="small" style="font-weight:400;">4주 이상 진행한 팀 평균</span></h2>
           <div id="class-sd"></div>
-          <p class="hint">막대는 발주량의 표준편차입니다. 고객 수요보다 몇 배 출렁였는지 오른쪽에 표시합니다.</p>
+          <p class="hint">막대는 주문량의 표준편차입니다. 고객 수요보다 몇 배 출렁였는지 오른쪽에 표시합니다.</p>
         </div>
       </div>
 
@@ -284,7 +289,8 @@ function normCfg0(c) {
     demand: toArr(c.demand),
     initInv: { R: +(ii.R ?? 8), D: +(ii.D ?? 8), W: +(ii.W ?? 8), M: +(ii.D ?? 8), F: +(ii.F ?? 12) },   // 3인 팀 M은 Distributor 시작 재고
     pipeline: +(c.pipeline ?? 4), orderDelay: Math.max(1, +(c.orderDelay ?? 1)), shipDelay: Math.max(1, +(c.shipDelay ?? 1)),
-    hold: +(c.hold ?? 5), back: +(c.back ?? 10), released: +(c.released ?? 0), teams: +(c.teams ?? 18)
+    hold: +(c.hold ?? 5), back: +(c.back ?? 10), released: +(c.released ?? 0), teams: +(c.teams ?? 18),
+    mode: c.mode === 'auto' ? 'auto' : 'manual'   // 기본은 직접 계산(manual). auto: ①~③ 자동 계산
   };
 }
 
@@ -498,7 +504,7 @@ async function createGame() {
   if (!demand.length || demand.some(v => !Number.isInteger(v) || v < 0)) { setMsg('수요는 0 이상의 정수로 입력해 주세요.', true); return; }
   if (demand.length > 60) { setMsg('최대 60주까지 가능합니다.', true); return; }
   const c = {
-    teams: num('c-teams'), demand,
+    mode: $('c-mode').value, teams: num('c-teams'), demand,
     initInv: { R: num('c-R'), D: num('c-D'), W: num('c-W'), F: num('c-F') },
     pipeline: num('c-P'), orderDelay: num('c-Lo'), shipDelay: num('c-Ls'),
     hold: num('c-h'), back: num('c-b'), released: 0, created: Date.now()
@@ -546,7 +552,10 @@ function render() {
   renderTable(teams, rk);
   renderDetailSelect(rk);
   renderClassSd(rk);
-  $('cfg-sum').innerHTML = `설정: 팀 ${cfg.teams}개 · ${W}주 · 시작 재고 R${cfg.initInv.R}/D${cfg.initInv.D}/W${cfg.initInv.W}/F${cfg.initInv.F} · 오고 있는 물량 ${cfg.pipeline} · 주문 지연 ${cfg.orderDelay}주 · 배송 지연 ${cfg.shipDelay}주 · 재고 ${cfg.hold}만원 / 밀린 주문 ${cfg.back}만원`;
+  $('mode-now').textContent = cfg.mode === 'manual' ? '직접 계산 (학생이 ①~③ 계산 후 ④ 주문)' : '자동 계산 (①~③ 자동, ④ 주문만)';
+  $('btn-mode').textContent = cfg.mode === 'manual' ? '자동 계산으로 바꾸기' : '직접 계산으로 바꾸기';
+  $('btn-mode').disabled = cfg.ended;
+  $('cfg-sum').innerHTML = `설정: ${cfg.mode === 'manual' ? '직접 계산' : '자동 계산'} 방식 · 팀 ${cfg.teams}개 · ${W}주 · 시작 재고 R${cfg.initInv.R}/D${cfg.initInv.D}/W${cfg.initInv.W}/F${cfg.initInv.F} · 오고 있는 물량 ${cfg.pipeline} · 주문 지연 ${cfg.orderDelay}주 · 배송 지연 ${cfg.shipDelay}주 · 남은 재고 ${cfg.hold}만원 / 못 보낸 주문 ${cfg.back}만원`;
   if (!$('present').classList.contains('hidden')) renderPresent(rk);
   runBots(teams);
 }
@@ -585,8 +594,8 @@ function renderDetail() {
   if (!t || !G || !G.teams || !G.teams[t]) { $('det-chart').innerHTML = '<div class="small" style="padding:20px;text-align:center;">팀을 고르세요</div>'; $('det-inv').innerHTML = ''; return; }
   const sim = simTeam(cfg, G.teams[t]);
   if (!sim.done) { $('det-chart').innerHTML = '<div class="small" style="padding:20px;text-align:center;">아직 마친 주가 없습니다</div>'; $('det-inv').innerHTML = ''; return; }
-  $('det-chart').innerHTML = `<div class="small" style="margin-bottom:4px;">발주량</div>` + orderChart(cfg, sim, { h: 230 });
-  $('det-inv').innerHTML = `<div class="small" style="margin-bottom:4px;">순재고 (재고 − 밀린 주문)</div>` + netInvChart(cfg, sim, { h: 200 });
+  $('det-chart').innerHTML = `<div class="small" style="margin-bottom:4px;">주문량 (공장은 생산량)</div>` + orderChart(cfg, sim, { h: 230 });
+  $('det-inv').innerHTML = `<div class="small" style="margin-bottom:4px;">남은 재고 − 못 보낸 주문</div>` + netInvChart(cfg, sim, { h: 200 });
 }
 function renderClassSd(rk) {
   const ok = rk.played.filter(x => x.done >= 4);
@@ -738,6 +747,12 @@ async function loadCsv(inp) {
 }
 
 /* ══ 관리 ══ */
+async function switchMode() {
+  const to = cfg.mode === 'manual' ? 'auto' : 'manual';
+  const txt = to === 'manual' ? '직접 계산(학생이 ①~③을 계산해 입력)' : '자동 계산(①~③ 자동, 주문만 입력)';
+  if (!confirm(`${txt} 방식으로 바꿀까요?\n진행 중이면 다음 화면 갱신부터 바로 적용됩니다. 지금까지의 기록은 그대로입니다.`)) return;
+  await DB.set(base() + '/config/mode', to);
+}
 async function addTeams() {
   const v = prompt('팀 수를 몇 개로 할까요? (1~40)', cfg.teams);
   const n = Number(v);
@@ -748,13 +763,13 @@ async function addTeams() {
   await DB.set(base() + '/config/teams', n);
 }
 async function resetGame() {
-  if (!confirm('이 수업의 Beer Game 기록(팀·발주·설정)을 모두 지웁니다. 되돌릴 수 없습니다. 계속할까요?')) return;
+  if (!confirm('이 수업의 Beer Game 기록(팀·주문·설정)을 모두 지웁니다. 되돌릴 수 없습니다. 계속할까요?')) return;
   if (prompt('확인을 위해 "초기화"라고 입력해 주세요.') !== '초기화') return;
   await DB.remove(base());
   setMsg('초기화했습니다.');
 }
 function exportCsv() {
-  const head = ['조', '역할', '이름', '닉네임', '주차', '(1)입고', '(2)출고전재고', '(3)주문', '(4)총수요', '(5)출고', '(6)밀린주문', '(7)출고후재고', '(8)발주', '비용(만원)'];
+  const head = ['조', '역할', '이름', '닉네임', '주차', '들어온물건', '가진재고', '받은주문', '보내야할양', '보낸물건', '못보낸주문', '남은재고', '주문한양', '비용(만원)'];
   const lines = [head];
   Object.entries(G.teams || {}).forEach(([t, team]) => {
     if (!team || !team.seats) return;
